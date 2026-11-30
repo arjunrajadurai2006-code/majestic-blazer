@@ -200,35 +200,37 @@ export default function Home() {
       </section>
 
       {/* 3. Featured Blazer Collection */}
-      <section className={`container ${styles.section}`}>
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionTitleWrap}>
-            <span className={styles.sectionEyebrow}>FLAGSHIP TAILORING</span>
-            <h2>Signature Blazer Collection</h2>
+      <section className={styles.section}>
+        <div className="container">
+          <div className={styles.sectionHeader}>
+            <div className={styles.sectionTitleWrap}>
+              <span className={styles.sectionEyebrow}>FLAGSHIP TAILORING</span>
+              <h2>Signature Blazer Collection</h2>
+            </div>
+            <Link to="/shop" className={styles.sectionLink}>
+              <span>View All Pieces</span>
+              <ArrowRight size={16} />
+            </Link>
           </div>
-          <Link to="/shop" className={styles.sectionLink}>
-            <span>View All Pieces</span>
-            <ArrowRight size={16} />
-          </Link>
-        </div>
 
-        {loading ? (
-          <div className={styles.skeletonGrid}>
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className={styles.skeletonCard} />
-            ))}
-          </div>
-        ) : (
-          <div className={styles.productGrid}>
-            {featuredProducts.map((p) => (
-              <ProductCard
-                key={p.id}
-                product={p}
-                onQuickView={handleQuickView}
-              />
-            ))}
-          </div>
-        )}
+          {loading ? (
+            <div className={styles.skeletonGrid}>
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className={styles.skeletonCard} />
+              ))}
+            </div>
+          ) : (
+            <div className={styles.productGrid}>
+              {featuredProducts.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  onQuickView={handleQuickView}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* 4. Curated Category Paths */}
@@ -353,35 +355,37 @@ export default function Home() {
       </section>
 
       {/* 6. Seasonal Formalwear & Tuxedos Showcase */}
-      <section className={`container ${styles.section}`}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <span className={styles.sectionEyebrow}>BLACK TIE & EVENING EXCELLENCE</span>
-            <h2>Seasonal Formalwear & Tuxedos</h2>
+      <section className={styles.section}>
+        <div className="container">
+          <div className={styles.sectionHeader}>
+            <div className={styles.sectionTitleWrap}>
+              <span className={styles.sectionEyebrow}>BLACK TIE & EVENING EXCELLENCE</span>
+              <h2>Seasonal Formalwear & Tuxedos</h2>
+            </div>
+            <Link to="/shop?category=tuxedos-black-tie" className={styles.sectionLink}>
+              <span>View All Formalwear</span>
+              <ArrowRight size={16} />
+            </Link>
           </div>
-          <Link to="/shop?category=tuxedos-black-tie" className={styles.sectionLink}>
-            <span>View All Formalwear</span>
-            <ArrowRight size={16} />
-          </Link>
-        </div>
 
-        {loading ? (
-          <div className={styles.skeletonGrid}>
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className={styles.skeletonCard} />
-            ))}
-          </div>
-        ) : (
-          <div className={styles.productGrid}>
-            {formalwearProducts.map((p) => (
-              <ProductCard
-                key={p.id}
-                product={p}
-                onQuickView={handleQuickView}
-              />
-            ))}
-          </div>
-        )}
+          {loading ? (
+            <div className={styles.skeletonGrid}>
+              {[1, 2, 3, 4].map((n) => (
+                <div key={n} className={styles.skeletonCard} />
+              ))}
+            </div>
+          ) : (
+            <div className={styles.productGrid}>
+              {formalwearProducts.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  onQuickView={handleQuickView}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* 7. Why Choose Us / Craftsmanship */}

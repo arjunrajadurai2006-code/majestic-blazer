@@ -50,7 +50,7 @@ function ProductCard({ product, onQuickView }) {
         <img
           src={imageSrc}
           srcSet={imageSrcSet}
-          sizes={imageSrcSet ? '(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 280px' : undefined}
+          sizes={imageSrcSet ? '(max-width: 640px) 48vw, (max-width: 1024px) 46vw, 280px' : undefined}
           alt={product.name}
           className={styles.image}
           width="600"
