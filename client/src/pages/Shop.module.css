@@ -508,6 +508,19 @@
 @media (max-width: 1024px) {
   .grid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (max-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .skeleton {
+    min-height: unset;
+    aspect-ratio: 3 / 4.8;
   }
 }
 
@@ -587,9 +600,10 @@
   }
 }
 
-@media (max-width: 580px) {
+@media (max-width: 480px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
   }
 }
 

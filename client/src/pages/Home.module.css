@@ -297,6 +297,7 @@
 .section {
   padding: 96px 0;
   background-color: #FFFFFF;
+  width: 100%;
 }
 
 .sectionHeader {
@@ -306,6 +307,11 @@
   margin-bottom: 48px;
   flex-wrap: wrap;
   gap: 20px;
+}
+
+.sectionTitleWrap {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .sectionEyebrow {
@@ -322,6 +328,8 @@
 .sectionHeader h2 {
   font-size: clamp(2rem, 3.5vw, 2.85rem);
   color: #111111;
+  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .sectionLink {
@@ -780,10 +788,12 @@
 /* Responsive */
 @media (max-width: 1024px) {
   .productGrid,
+  .skeletonGrid,
   .categoryGrid,
   .stepsGrid,
   .advantagesGrid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
   }
 
   .boutiqueGrid {
@@ -799,12 +809,67 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .productGrid,
-  .categoryGrid,
+  .skeletonGrid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .skeletonCard {
+    min-height: unset;
+    aspect-ratio: 3 / 4.8;
+  }
+
+  .categoryGrid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .categoryOverlay {
+    padding: 14px 12px;
+    gap: 4px;
+  }
+
+  .categoryOverlay h3 {
+    font-size: 1.05rem;
+    line-height: 1.2;
+  }
+
+  .catLabel {
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+  }
+
+  .catExplore {
+    font-size: 0.68rem;
+  }
+}
+
+@media (max-width: 640px) {
   .stepsGrid,
   .advantagesGrid {
     grid-template-columns: 1fr;
+  }
+
+  .sectionTitleWrap {
+    width: 100%;
+  }
+
+  .sectionHeader {
+    align-items: flex-start;
+    margin-bottom: 24px;
+    gap: 12px;
+  }
+
+  .sectionHeader h2 {
+    font-size: clamp(1.45rem, 5.4vw, 1.95rem);
+    line-height: 1.2;
+  }
+
+  .sectionLink {
+    font-size: 0.72rem;
+    letter-spacing: 0.1em;
   }
 
   .heroContent {
@@ -846,7 +911,7 @@
   .howItWorks,
   .craftsmanship,
   .boutiqueSection {
-    padding: 56px 0;
+    padding: 48px 0;
   }
 
   .distinction {
@@ -883,7 +948,37 @@
   }
 }
 
+@media (max-width: 480px) {
+  .productGrid,
+  .skeletonGrid,
+  .categoryGrid {
+    gap: 10px;
+  }
+
+  .categoryOverlay {
+    padding: 10px 8px;
+  }
+
+  .categoryOverlay h3 {
+    font-size: 0.92rem;
+  }
+
+  .catLabel {
+    font-size: 0.58rem;
+  }
+
+  .catExplore {
+    font-size: 0.64rem;
+  }
+}
+
 @media (max-width: 360px) {
+  .productGrid,
+  .skeletonGrid,
+  .categoryGrid {
+    gap: 8px;
+  }
+
   .distinctionCard {
     padding: 22px 14px;
   }
