@@ -37,7 +37,7 @@ export default function Shop() {
   const currentColor = searchParams.get('color') || '';
   const currentSize = searchParams.get('size') || '';
   const currentSort = searchParams.get('sort') || 'newest';
-  const currentPage = Number(searchParams.get('page')) || 1;
+  const currentPage = Math.max(1, Number(searchParams.get('page')) || 1);
   const currentMinPrice = searchParams.get('minPrice') || '';
   const currentMaxPrice = searchParams.get('maxPrice') || '';
 
@@ -96,6 +96,7 @@ export default function Shop() {
 
   // Fetch products when query params change
   useEffect(() => {
+    let active = true;
     async function fetchProducts() {
       setLoading(true);
       try {
@@ -111,15 +112,20 @@ export default function Shop() {
         query.set('limit', 12);
 
         const res = await api.get(`/products?${query.toString()}`);
+        if (!active) return;
         setProducts(res.data || []);
         setTotal(res.meta?.total || 0);
       } catch (err) {
+        if (!active) return;
         console.error('Failed to load products', err);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
     fetchProducts();
+    return () => {
+      active = false;
+    };
   }, [searchParams]);
 
   const updateParam = useCallback((key, val) => {
@@ -129,7 +135,9 @@ export default function Shop() {
     } else {
       next.delete(key);
     }
-    next.set('page', '1'); // reset page on filter change
+    if (key !== 'page') {
+      next.set('page', '1'); // reset page on filter change
+    }
     setSearchParams(next);
   }, [searchParams, setSearchParams]);
 
@@ -399,27 +407,36 @@ export default function Shop() {
             )}
 
             {/* Pagination */}
-            {total > 12 && (
-              <div className={styles.pagination}>
-                <button
-                  disabled={currentPage <= 1}
-                  onClick={() => updateParam('page', String(currentPage - 1))}
-                  className={styles.pageBtn}
-                >
-                  Previous
-                </button>
-                <span className={styles.pageInfo}>
-                  Page {currentPage} of {Math.ceil(total / 12)}
-                </span>
-                <button
-                  disabled={currentPage >= Math.ceil(total / 12)}
-                  onClick={() => updateParam('page', String(currentPage + 1))}
-                  className={styles.pageBtn}
-                >
-                  Next
-                </button>
-              </div>
-            )}
+            {total > 12 && (() => {
+              const totalPages = Math.max(1, Math.ceil(total / 12));
+              return (
+                <div className={styles.pagination}>
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1 || loading}
+                    onClick={() => {
+                      if (currentPage > 1) updateParam('page', String(currentPage - 1));
+                    }}
+                    className={styles.pageBtn}
+                  >
+                    Previous
+                  </button>
+                  <span className={styles.pageInfo}>
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={currentPage >= totalPages || loading}
+                    onClick={() => {
+                      if (currentPage < totalPages) updateParam('page', String(currentPage + 1));
+                    }}
+                    className={styles.pageBtn}
+                  >
+                    Next
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

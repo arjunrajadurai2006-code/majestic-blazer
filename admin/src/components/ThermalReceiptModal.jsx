@@ -8,6 +8,7 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [printing, setPrinting] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const receiptRef = useRef(null);
   const isPrintingRef = useRef(false);
   const autoPrintedRef = useRef(false);
@@ -106,6 +107,22 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
     triggerPrint();
   };
 
+  const handleDownloadPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const query = lookupType ? `?type=${encodeURIComponent(lookupType)}` : '';
+      await api.download(
+        `/invoices/${encodeURIComponent(orderId)}/thermal-pdf${query}`,
+        `Majestic-Blazer-Thermal-${orderId}.pdf`
+      );
+    } catch (err) {
+      setError(err.message || 'Failed to download thermal receipt PDF');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const formatCurrency = (amt) =>
     `₹${Number(amt || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -136,16 +153,16 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
             <Printer size={15} />
             <span>{printing ? 'Preparing Print...' : 'Print Thermal Bill'}</span>
           </button>
-          <a
-            href={api.getApiUrl(`/invoices/${encodeURIComponent(orderId)}/thermal-pdf${lookupType ? `?type=${encodeURIComponent(lookupType)}` : ''}`)}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
             className={styles.btnDownload}
+            onClick={handleDownloadPdf}
+            disabled={loading || downloadingPdf}
             title="Download 80mm PDF File"
           >
             <Download size={15} />
-            <span>Download PDF</span>
-          </a>
+            <span>{downloadingPdf ? 'Downloading...' : 'Download PDF'}</span>
+          </button>
         </div>
 
         {/* Modal Content Body */}

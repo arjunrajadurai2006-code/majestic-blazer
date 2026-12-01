@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Search, Eye, FileText, Truck, Check, X, ExternalLink, Printer, Receipt, Download } from 'lucide-react';
 import { api } from '../services/api';
+import Pagination from '../components/Pagination';
 import ThermalReceiptModal from '../components/ThermalReceiptModal';
 import styles from '../styles/adminShared.module.css';
 
@@ -20,6 +21,9 @@ export default function Orders() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -45,16 +49,20 @@ export default function Orders() {
     setThermalReceiptOrderId(orderId);
   };
 
-  const loadOrders = async () => {
+  const loadOrders = async (targetPage = page) => {
     try {
       setLoading(true);
       setError('');
       const q = new URLSearchParams();
       if (statusFilter) q.set('status', statusFilter);
-      if (search) q.set('search', search);
+      if (search.trim()) q.set('search', search.trim());
+      q.set('page', String(targetPage));
+      q.set('limit', '20');
 
       const res = await api.get(`/orders/all?${q.toString()}`);
       setOrders(res.data || []);
+      setTotal(res.meta?.total || 0);
+      setTotalPages(res.meta?.totalPages || Math.max(1, Math.ceil((res.meta?.total || 0) / 20)));
     } catch (err) {
       setError(err.message || 'Failed to load orders');
     } finally {
@@ -63,12 +71,25 @@ export default function Orders() {
   };
 
   useEffect(() => {
-    loadOrders();
-  }, [statusFilter]);
+    loadOrders(page);
+  }, [statusFilter, page]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    loadOrders();
+    if (page !== 1) {
+      setPage(1);
+    } else {
+      loadOrders(1);
+    }
+  };
+
+  const handleDownloadDocument = async (path, filename) => {
+    try {
+      setError('');
+      await api.download(path, filename);
+    } catch (err) {
+      setError(err.message || 'Failed to download document');
+    }
   };
 
   const openOrderDetails = async (orderId) => {
@@ -167,7 +188,10 @@ export default function Orders() {
         <select
           className={styles.selectInput}
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
         >
           <option value="">All Statuses</option>
           {ORDER_STATUSES.map(s => (
@@ -244,15 +268,17 @@ export default function Orders() {
                       >
                         <Receipt size={14} /> Thermal Bill
                       </button>
-                      <a
-                        href={api.getApiUrl(`/invoices/${encodeURIComponent(o.order_number || o.id)}/pdf?type=order`)}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadDocument(
+                          `/invoices/${encodeURIComponent(o.order_number || o.id)}/pdf?type=order`,
+                          `Majestic-Blazer-Invoice-${o.order_number || o.id}.pdf`
+                        )}
                         className={styles.btnSecondary}
                         title="Download Invoice PDF"
                       >
                         <FileText size={14} />
-                      </a>
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -267,6 +293,15 @@ export default function Orders() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        limit={20}
+        loading={loading}
+        onPageChange={(nextPage) => setPage(nextPage)}
+      />
 
       {/* Order Details Modal */}
       {selectedOrder && (
@@ -283,7 +318,7 @@ export default function Orders() {
             </div>
 
             {/* Customer, Fulfillment & Payment Info */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1rem', marginBottom: '1.5rem', background: '#F7F7F7', padding: '1rem', borderRadius: '4px', border: '1px solid #E5E5E5' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: '1rem', marginBottom: '1.5rem', background: '#F7F7F7', padding: '1rem', borderRadius: '4px', border: '1px solid #E5E5E5', overflowWrap: 'anywhere' }}>
               <div>
                 <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#b99a58', letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
                   Customer Details
@@ -375,8 +410,8 @@ export default function Orders() {
             {/* Line Items */}
             <div style={{ marginBottom: '1.5rem' }}>
               <h3 style={{ fontSize: '1rem', marginBottom: '0.5rem', color: '#111111' }}>Ordered Garments</h3>
-              <div style={{ border: '1px solid #E5E5E5', borderRadius: '4px', overflow: 'hidden' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+              <div style={{ border: '1px solid #E5E5E5', borderRadius: '4px', overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                <table style={{ width: '100%', minWidth: '480px', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
                   <thead>
                     <tr style={{ background: '#F7F7F7', color: '#666666', borderBottom: '1px solid #E5E5E5' }}>
                       <th style={{ padding: '8px 12px', textAlign: 'left' }}>Item</th>
@@ -447,7 +482,7 @@ export default function Orders() {
                       </span>
                     )}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '1rem' }}>
                     <div className={styles.formGroup}>
                       <label>Order Status</label>
                       <select
@@ -491,18 +526,20 @@ export default function Orders() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid #E5E5E5' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                        {/* 1. Download Customer Invoice (Existing functionality unchanged) */}
-                        <a
-                          href={api.getApiUrl(`/invoices/${encodeURIComponent(selectedOrder.order_number || selectedOrder.id)}/pdf?type=order`)}
-                          target="_blank"
-                          rel="noreferrer"
+                        {/* 1. Download Customer Invoice */}
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadDocument(
+                            `/invoices/${encodeURIComponent(selectedOrder.order_number || selectedOrder.id)}/pdf?type=order`,
+                            `Majestic-Blazer-Invoice-${selectedOrder.order_number || selectedOrder.id}.pdf`
+                          )}
                           className={styles.btnSecondary}
                           title="Download official A4 Customer Tax Invoice"
                         >
                           <FileText size={14} /> Download Customer Invoice
-                        </a>
+                        </button>
 
-                        {/* 2. Generate Thermal Bill (New functionality) */}
+                        {/* 2. Generate Thermal Bill */}
                         <button
                           type="button"
                           onClick={() => handleOpenThermalBill(selectedOrder.order_number || selectedOrder.id)}
@@ -512,7 +549,7 @@ export default function Orders() {
                           <Receipt size={14} /> Generate Thermal Bill
                         </button>
 
-                        {/* 3. Print Thermal Bill (New functionality) */}
+                        {/* 3. Print Thermal Bill */}
                         <button
                           type="button"
                           onClick={() => handlePrintThermalBill(selectedOrder.order_number || selectedOrder.id)}
@@ -522,16 +559,18 @@ export default function Orders() {
                           <Printer size={14} /> Print Thermal Bill
                         </button>
 
-                        {/* 4. Download Thermal Bill PDF (New functionality) */}
-                        <a
-                          href={api.getApiUrl(`/invoices/${encodeURIComponent(selectedOrder.order_number || selectedOrder.id)}/thermal-pdf?type=order`)}
-                          target="_blank"
-                          rel="noreferrer"
+                        {/* 4. Download Thermal Bill PDF */}
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadDocument(
+                            `/invoices/${encodeURIComponent(selectedOrder.order_number || selectedOrder.id)}/thermal-pdf?type=order`,
+                            `Majestic-Blazer-Thermal-${selectedOrder.order_number || selectedOrder.id}.pdf`
+                          )}
                           className={styles.btnSecondary}
                           title="Download 80mm thermal receipt in PDF format"
                         >
                           <Download size={14} /> Download Thermal Bill PDF
-                        </a>
+                        </button>
                       </div>
 
                       {!isTerminal && (

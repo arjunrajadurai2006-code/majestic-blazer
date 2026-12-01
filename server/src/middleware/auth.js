@@ -43,6 +43,29 @@ export const authenticate = async (req, res, next) => {
   }
 };
 
+export const optionalAuthenticate = async (req, res, next) => {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return next();
+  }
+  const token = authHeader.split(' ')[1];
+  if (!token || isTokenRevoked(token)) {
+    return next();
+  }
+
+  try {
+    const payload = jwt.verify(token, env.jwt.secret);
+    const userId = Number(payload.sub);
+    const { rows } = await pool.query('SELECT id, role, is_active FROM users WHERE id = $1 LIMIT 1', [userId]);
+    if (rows.length && rows[0].is_active) {
+      req.user = { id: rows[0].id, role: rows[0].role };
+    }
+  } catch {
+    // Ignore invalid/expired optional tokens for public listing routes
+  }
+  return next();
+};
+
 export const authorize = (...roles) => (req, res, next) =>
   roles.includes(req.user?.role)
     ? next()

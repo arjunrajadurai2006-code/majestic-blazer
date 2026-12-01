@@ -587,3 +587,32 @@
     width: 100%;
   }
 }
+
+/* Pagination */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: var(--space-3);
+  padding: var(--space-2) 0;
+  flex-wrap: wrap;
+}
+
+.pageInfo {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary, #666666);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .pagination {
+    gap: 10px;
+  }
+
+  .pageInfo {
+    width: 100%;
+    text-align: center;
+    order: -1;
+  }
+}

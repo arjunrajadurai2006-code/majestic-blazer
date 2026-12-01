@@ -4,8 +4,8 @@ import { AppError } from '../utils/AppError.js';
 
 export const list = asyncHandler(async (req, res) => {
   const { type, category, search, color, material, fit, size, minPrice, maxPrice, featured, sort } = req.query;
-  const page = Number(req.query.page) || 1;
-  const limit = Number(req.query.limit) || 12;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 12));
   const includeInactive = req.query.all === 'true' && req.user?.role === 'admin';
 
   const { items, total } = await Product.list({

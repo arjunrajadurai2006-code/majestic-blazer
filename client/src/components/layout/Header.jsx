@@ -111,9 +111,9 @@ export default function Header() {
         {/* 1. Slim Announcement Bar */}
         <div className={styles.announcement}>
           <div className={`container ${styles.announcementInner}`}>
-            <a href="tel:8903238882" className={styles.announcementText}>
-              BESPOKE & TAILORING ENQUIRIES: 8903238882
-            </a>
+            <span className={styles.announcementText}>
+              BESPOKE &amp; TAILORING ENQUIRIES: 8903238882
+            </span>
           </div>
         </div>
 

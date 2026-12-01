@@ -128,21 +128,22 @@ export const changePassword = asyncHandler(async (req, res) => {
 });
 
 export const forgotPassword = asyncHandler(async (req, res) => {
-  const { email } = req.body;
-  const user = await User.findByEmail(email);
-  if (!user) {
-    // Return success to avoid email enumeration
-    return res.json({ success: true, message: 'If an account exists, password reset instructions have been generated.' });
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const genericMessage = 'If an account with that email exists, password reset instructions have been sent.';
+  if (!email) {
+    return res.json({ success: true, message: genericMessage });
   }
 
-  const token = crypto.randomBytes(32).toString('hex');
-  const expires = new Date(Date.now() + 3600000); // 1 hour
-  await User.setResetToken(email, token, expires);
+  const user = await User.findByEmail(email);
+  if (user && user.is_active) {
+    const token = crypto.randomBytes(32).toString('hex');
+    const expires = new Date(Date.now() + 3600000); // 1 hour
+    await User.setResetToken(email, token, expires);
+  }
 
-  res.json({
+  return res.json({
     success: true,
-    message: 'Password reset token generated.',
-    data: { resetToken: token }, // provided for dev/demo testing
+    message: genericMessage,
   });
 });
 

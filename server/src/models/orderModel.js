@@ -246,8 +246,10 @@ export const listAll = async ({ status, search, page = 1, limit = 20 }) => {
   );
   const total = Number(countRes.rows[0]?.total || 0);
 
-  const offset = (Number(page) - 1) * Number(limit);
-  const queryParams = [...params, Number(limit), offset];
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  const offset = (safePage - 1) * safeLimit;
+  const queryParams = [...params, safeLimit, offset];
 
   const { rows: items } = await pool.query(
     `SELECT o.*, u.full_name AS customer_name, u.email AS customer_email,
@@ -256,7 +258,7 @@ export const listAll = async ({ status, search, page = 1, limit = 20 }) => {
      FROM orders o
      JOIN users u ON u.id = o.user_id
      ${whereSql}
-     ORDER BY o.created_at DESC
+     ORDER BY o.created_at DESC, o.id DESC
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     queryParams
   );

@@ -58,9 +58,9 @@ export default function Footer() {
             <p className={styles.addressLine}>Kurumbapalayam, Coimbatore - 641107</p>
 
             <div className={styles.contactRow}>
-              <a href={`tel:+91${BUSINESS.phone}`} className={styles.phoneLink}>
+              <span className={styles.phoneText}>
                 +91&nbsp;{BUSINESS.phone}
-              </a>
+              </span>
               <span className={styles.dotSeparator}>•</span>
               <a href={`mailto:${BUSINESS.email}`} className={styles.emailLink}>
                 {BUSINESS.email}

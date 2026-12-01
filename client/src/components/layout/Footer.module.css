@@ -64,7 +64,7 @@
   flex-wrap: wrap;
 }
 
-.phoneLink,
+.phoneText,
 .emailLink {
   color: var(--color-text-light);
   text-decoration: none;
@@ -73,7 +73,6 @@
   transition: color var(--transition-fast);
 }
 
-.phoneLink:hover,
 .emailLink:hover {
   color: var(--color-gold, #C5A059);
 }
