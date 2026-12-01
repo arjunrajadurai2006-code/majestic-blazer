@@ -1,8 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Filter, SlidersHorizontal, X, Search, RotateCcw } from 'lucide-react';
+import { SlidersHorizontal, X, RotateCcw } from 'lucide-react';
 import ProductCard from '../components/common/ProductCard';
 import QuickViewModal from '../components/common/QuickViewModal';
+import CategoryShowcase from '../components/shop/CategoryShowcase';
+import ChestSizeSlider from '../components/shop/ChestSizeSlider';
 import { api } from '../services/api';
 import { useDocumentSeo } from '../utils/seo';
 import styles from './Shop.module.css';
@@ -22,6 +24,8 @@ export default function Shop() {
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState(false);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
@@ -50,9 +54,44 @@ export default function Shop() {
 
   const handleQuickView = useCallback((prod) => setQuickViewProduct(prod), []);
 
-  // Load categories
+  // Prevent background scroll and allow Escape key to close mobile filter drawer
   useEffect(() => {
-    api.get('/categories').then((res) => setCategories(res.data || [])).catch(() => {});
+    if (!mobileFilterOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setMobileFilterOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileFilterOpen]);
+
+  // Load categories from backend API
+  useEffect(() => {
+    let active = true;
+    setCategoriesLoading(true);
+    api.get('/categories')
+      .then((res) => {
+        if (!active) return;
+        setCategories(res.data || []);
+        setCategoriesError(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCategoriesError(true);
+      })
+      .finally(() => {
+        if (active) setCategoriesLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Fetch products when query params change
@@ -162,62 +201,42 @@ export default function Shop() {
           <aside className={`${styles.sidebar} ${mobileFilterOpen ? styles.mobileOpen : ''}`}>
             <div className={styles.sidebarHeader}>
               <h3>Filters</h3>
-              {hasActiveFilters && (
-                <button type="button" onClick={clearAllFilters} className={styles.clearBtn}>
-                  <RotateCcw size={14} />
-                  <span>Reset</span>
-                </button>
-              )}
-              <button
-                className={styles.closeMobileBtn}
-                onClick={() => setMobileFilterOpen(false)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Categories */}
-            <div className={styles.filterGroup}>
-              <h4>Category</h4>
-              <div className={styles.categoryList}>
+              <div className={styles.sidebarHeaderActions}>
+                {hasActiveFilters && (
+                  <button type="button" onClick={clearAllFilters} className={styles.clearBtn}>
+                    <RotateCcw size={14} />
+                    <span>Reset</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className={`${styles.filterChip} ${!currentCategory ? styles.chipActive : ''}`}
-                  aria-pressed={!currentCategory}
-                  onClick={() => updateParam('category', '')}
+                  className={styles.closeMobileBtn}
+                  aria-label="Close filters"
+                  onClick={() => setMobileFilterOpen(false)}
                 >
-                  All Categories
+                  <X size={20} />
                 </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    className={`${styles.filterChip} ${currentCategory === cat.slug ? styles.chipActive : ''}`}
-                    aria-pressed={currentCategory === cat.slug}
-                    onClick={() => updateParam('category', cat.slug)}
-                  >
-                    {cat.name}
-                  </button>
-                ))}
               </div>
             </div>
 
-            {/* Size Filter */}
+            {/* Categories Filter */}
             <div className={styles.filterGroup}>
-              <h4>Chest Size</h4>
-              <div className={styles.sizeGrid}>
-                {SIZES.map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    className={`${styles.sizeBtn} ${currentSize === sz ? styles.sizeActive : ''}`}
-                    aria-pressed={currentSize === sz}
-                    onClick={() => updateParam('size', currentSize === sz ? '' : sz)}
-                  >
-                    {sz}
-                  </button>
-                ))}
-              </div>
+              <CategoryShowcase
+                categories={categories}
+                loading={categoriesLoading}
+                apiError={categoriesError}
+                selectedCategory={currentCategory}
+                onSelectCategory={(slug) => updateParam('category', slug)}
+              />
+            </div>
+
+            {/* Interactive Chest Size Slider */}
+            <div className={styles.filterGroup}>
+              <ChestSizeSlider
+                sizes={SIZES}
+                value={currentSize}
+                onChange={(nextSize) => updateParam('size', nextSize)}
+              />
             </div>
 
             {/* Color Filter */}
@@ -301,28 +320,52 @@ export default function Shop() {
                 {currentCategory && (
                   <span className={styles.pill}>
                     Category: {categories.find((c) => c.slug === currentCategory)?.name || currentCategory}
-                    <button onClick={() => updateParam('category', '')}>×</button>
+                    <button
+                      type="button"
+                      aria-label="Remove category filter"
+                      onClick={() => updateParam('category', '')}
+                    >
+                      ×
+                    </button>
                   </span>
                 )}
                 {currentSize && (
                   <span className={styles.pill}>
                     Size: {currentSize}
-                    <button onClick={() => updateParam('size', '')}>×</button>
+                    <button
+                      type="button"
+                      aria-label="Remove size filter"
+                      onClick={() => updateParam('size', '')}
+                    >
+                      ×
+                    </button>
                   </span>
                 )}
                 {currentColor && (
                   <span className={styles.pill}>
                     Colour: {currentColor}
-                    <button onClick={() => updateParam('color', '')}>×</button>
+                    <button
+                      type="button"
+                      aria-label="Remove colour filter"
+                      onClick={() => updateParam('color', '')}
+                    >
+                      ×
+                    </button>
                   </span>
                 )}
                 {currentSearch && (
                   <span className={styles.pill}>
                     Search: "{currentSearch}"
-                    <button onClick={() => updateParam('search', '')}>×</button>
+                    <button
+                      type="button"
+                      aria-label="Remove search filter"
+                      onClick={() => updateParam('search', '')}
+                    >
+                      ×
+                    </button>
                   </span>
                 )}
-                <button onClick={clearAllFilters} className={styles.clearAllLink}>
+                <button type="button" onClick={clearAllFilters} className={styles.clearAllLink}>
                   Clear all filters
                 </button>
               </div>
