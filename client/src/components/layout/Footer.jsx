@@ -7,7 +7,7 @@ import styles from './Footer.module.css';
 export const BUSINESS = {
   name: 'Majestic Blazer',
   tagline: 'Style That Speaks',
-  address: 'Majestic Blazer Shop – First Floor, Shop No. 99/6, Sathy Rd, Opp. to Saravana Bhavan Hotel, Kurumbapalayam, Coimbatore - 641107',
+  address: 'Majestic Blazer Shop – First Floor, Shop No. 99/6, Sathy Rd, Opp. to Kumuran Hospital, Kurumbapalayam, Coimbatore - 641107',
   phone: '8903238882',
   email: 'contact@majesticblazer.com',
   hours: 'Mon – Sat: 10:00 AM – 9:00 PM | Sunday: 11:00 AM – 8:00 PM',
@@ -54,7 +54,7 @@ export default function Footer() {
           <address className={styles.address}>
             <p className={styles.addressTitle}>Majestic Blazer Shop</p>
             <p className={styles.addressLine}>First Floor, Shop No. 99/6, Sathy Rd</p>
-            <p className={styles.addressLine}>Opp. to Saravana Bhavan Hotel</p>
+            <p className={styles.addressLine}>Opp. to Kumuran Hospital</p>
             <p className={styles.addressLine}>Kurumbapalayam, Coimbatore - 641107</p>
 
             <div className={styles.contactRow}>
