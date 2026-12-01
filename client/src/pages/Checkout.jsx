@@ -8,6 +8,7 @@ import { useBackNavigation } from '../context/BackNavigationContext';
 import { api } from '../services/api';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import { useDocumentSeo } from '../utils/seo';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError } from '../utils/responsiveImage';
 import styles from './Checkout.module.css';
 
 export default function Checkout() {
@@ -249,15 +250,33 @@ export default function Checkout() {
       throw new Error('Razorpay SDK failed to load. Please verify your connection and try again.');
     }
 
+    const backendKey = (orderData.key || orderData.keyId || '').trim();
+    const fallbackKey = (import.meta.env.VITE_RAZORPAY_KEY_ID || '').trim();
+    const checkoutKey = backendKey || fallbackKey;
+    if (!checkoutKey) {
+      throw new Error('Razorpay payment key is not configured.');
+    }
+    if (backendKey && fallbackKey && backendKey !== fallbackKey) {
+      console.warn('[Razorpay Key Handoff] Backend key differs from VITE_RAZORPAY_KEY_ID fallback; using backend order key.', {
+        keyMatch: false,
+        checkoutUsesBackendKey: true,
+      });
+    } else {
+      console.info('[Razorpay Key Handoff]', {
+        keyMatch: Boolean(backendKey && checkoutKey === backendKey),
+        checkoutUsesBackendKey: Boolean(backendKey && checkoutKey === backendKey),
+      });
+    }
+
     return new Promise((resolve, reject) => {
       const options = {
-        key: orderData.key,
+        key: checkoutKey,
         amount: orderData.amount, // in paise
         currency: orderData.currency || 'INR',
         name: 'MAJESTIC BLAZER',
         description: 'Luxury Bespoke Menswear',
         image: '/favicon.ico',
-        order_id: orderData.id,
+        order_id: orderData.order_id || orderData.id,
         prefill: {
           name: orderData.customer?.name || userDetails?.fullName || userDetails?.name || '',
           email: orderData.customer?.email || userDetails?.email || '',
@@ -642,7 +661,7 @@ export default function Checkout() {
               <div className={styles.miniList}>
                 {items.map((i) => (
                   <div key={i.key} className={styles.miniItem}>
-                    <img src={i.imageUrl} alt={i.name} className={styles.miniImg} loading="lazy" decoding="async" width="50" height="64" />
+                    <img src={i.imageUrl || FALLBACK_PRODUCT_IMAGE} alt={i.name} className={styles.miniImg} loading="lazy" decoding="async" width="50" height="64" onError={handleImageError} />
                     <div>
                       <strong>{i.name}</strong>
                       <span>Size: {i.size} • Qty: {i.quantity}</span>

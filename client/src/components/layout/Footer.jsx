@@ -51,30 +51,7 @@ export default function Footer() {
           </address>
         </div>
 
-        {/* Column 1: Sartorial Collections */}
-        <div className={styles.col}>
-          <button
-            type="button"
-            className={styles.colHeaderBtn}
-            onClick={() => toggleSection('collections')}
-            aria-expanded={openSection === 'collections'}
-          >
-            <span>Sartorial Collections</span>
-            <ChevronDown
-              size={15}
-              className={`${styles.colChevron} ${openSection === 'collections' ? styles.chevronRotated : ''}`}
-            />
-          </button>
-          <ul className={`${styles.colList} ${openSection === 'collections' ? styles.listOpen : ''}`}>
-            <li><Link to="/shop">All Blazers</Link></li>
-            <li><Link to="/shop?category=wedding-partywear">Wedding & Partywear</Link></li>
-            <li><Link to="/shop?category=formal-blazers">Formal & Corporate</Link></li>
-            <li><Link to="/shop?category=tuxedos-black-tie">Tuxedos & Black Tie</Link></li>
-            <li><Link to="/shop?category=casual-smart">Casual & Smart</Link></li>
-          </ul>
-        </div>
-
-        {/* Column 2: Bespoke & Services */}
+        {/* Column 1: Bespoke & Services */}
         <div className={styles.col}>
           <button
             type="button"
@@ -91,8 +68,7 @@ export default function Footer() {
           <ul className={`${styles.colList} ${openSection === 'bespoke' ? styles.listOpen : ''}`}>
             <li><Link to="/contact">Private Fitting Appointments</Link></li>
             <li><Link to="/contact">Bespoke Tailoring Consultations</Link></li>
-            <li><Link to="/terms-and-conditions">Garment Care & Alterations</Link></li>
-            <li><Link to="/terms-and-conditions">Delivery & Returns Policy</Link></li>
+            <li><Link to="/shop">Shop All Blazers</Link></li>
           </ul>
         </div>
 
@@ -112,13 +88,14 @@ export default function Footer() {
           </button>
           <ul className={`${styles.colList} ${openSection === 'client' ? styles.listOpen : ''}`}>
             <li><Link to="/profile">My Account</Link></li>
-            <li><Link to="/orders">Order History & Invoices</Link></li>
+            <li><Link to="/orders">Order History &amp; Invoices</Link></li>
             <li><Link to="/wishlist">Saved Pieces</Link></li>
             <li><Link to="/contact">Contact Our Tailors</Link></li>
             <li><Link to="/access">Account Access</Link></li>
             <li><a href={adminLoginUrl} className={styles.adminFooterLink} target="_blank" rel="noopener noreferrer">Atelier Admin</a></li>
             <li><Link to="/privacy-policy">Privacy Policy</Link></li>
-            <li><Link to="/terms-and-conditions">Terms & Conditions</Link></li>
+            <li><Link to="/terms-and-conditions">Terms &amp; Conditions</Link></li>
+            <li><Link to="/refund-policy">Refund &amp; Return Policy</Link></li>
           </ul>
         </div>
 
