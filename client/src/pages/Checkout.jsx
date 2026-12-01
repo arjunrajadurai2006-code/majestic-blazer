@@ -605,7 +605,7 @@ export default function Checkout() {
                 </p>
                 <address className={styles.pickupAddress}>
                   <strong>Majestic Blazer Flagship Shop</strong>
-                  <span>First Floor, Shop No. 99/6, Sathy Rd, Opp. to Saravana Bhavan Hotel</span>
+                  <span>First Floor, Shop No. 99/6, Sathy Rd, Opp. to Kumuran Hospital</span>
                   <span>Kurumbapalayam, Coimbatore - 641107</span>
                   <span>Phone: +91 8903238882</span>
                   <span>Collection Hours: Mon – Sun, 10:00 AM – 8:30 PM</span>

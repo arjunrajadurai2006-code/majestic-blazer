@@ -529,7 +529,7 @@ export default function OrderDetails() {
                 <div className={styles.methodTag}>Flagship Boutique Collection</div>
                 <strong className={styles.boutiqueTitle}>Majestic Blazer Flagship Atelier</strong>
                 <p className={styles.boutiqueAddress}>
-                  First Floor, Shop No. 99/6, Sathy Rd, Opp. to Saravana Bhavan Hotel<br />
+                  First Floor, Shop No. 99/6, Sathy Rd, Opp. to Kumuran Hospital<br />
                   Kurumbapalayam, Coimbatore, Tamil Nadu - 641107<br />
                   Phone: +91 8903238882
                 </p>
