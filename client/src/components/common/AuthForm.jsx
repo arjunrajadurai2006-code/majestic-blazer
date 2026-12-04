@@ -149,10 +149,20 @@ export default function AuthForm({ mode = 'login' }) {
         // Backend determines authenticated user's role
         if (authenticatedUser?.role === 'admin') {
           localStorage.setItem('mb_admin_token', token);
-          localStorage.setItem('mb_token', token);
           setActionSuccess('Administrator access confirmed. Redirecting to Atelier Console...');
+          const handoffRes = await api('/auth/handoff/create', {
+            method: 'POST',
+            body: { targetApp: 'admin' },
+            headers: { Authorization: `Bearer ${token}` },
+            auth: false,
+          });
+          const handoffCode = handoffRes.data?.handoffCode;
+          const adminBase = ADMIN_APP_URL.replace(/\/$/, '');
+          const targetUrl = handoffCode
+            ? `${adminBase}/?code=${encodeURIComponent(handoffCode)}`
+            : `${adminBase}/`;
           setTimeout(() => {
-            window.location.href = `${ADMIN_APP_URL}/`;
+            window.location.href = targetUrl;
           }, 350);
           return;
         }

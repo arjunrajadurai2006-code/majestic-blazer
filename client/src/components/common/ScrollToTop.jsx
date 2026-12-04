@@ -45,6 +45,7 @@ export default function ScrollToTop() {
   const positionsMap = useRef(new Map());
   const isFirstMount = useRef(true);
   const currentKeyRef = useRef(location.key);
+  const prevPathnameRef = useRef(location.pathname);
 
   // Set manual scroll restoration on mount so browser doesn't flash or fight React
   useEffect(() => {
@@ -96,6 +97,7 @@ export default function ScrollToTop() {
 
     // 2. POP navigation (Browser Back/Forward or BackButton navigate(-1)):
     if (navigationType === 'POP') {
+      prevPathnameRef.current = location.pathname;
       const saved = positionsMap.current.get(location.key) || getStoredPositions()[location.key];
       const targetY = saved ? saved.y : 0;
       const targetX = saved ? saved.x : 0;
@@ -142,6 +144,14 @@ export default function ScrollToTop() {
     }
 
     // 3. PUSH or REPLACE navigation (New route navigated via links, cards, buttons, programmatic):
+    const pathnameChanged = location.pathname !== prevPathnameRef.current;
+    prevPathnameRef.current = location.pathname;
+
+    // Preserve scroll position when only query parameters change on the same page (e.g. Shop filters/categories)
+    if (!pathnameChanged && !location.hash) {
+      return;
+    }
+
     if (location.hash) {
       const targetId = location.hash.slice(1);
       const el = document.getElementById(targetId);

@@ -3,6 +3,22 @@ import { api, tokenStore } from '../services/api';
 
 const AuthContext = createContext(null);
 
+// Deduplicate single-use handoff code exchanges across React StrictMode double-mounts
+const handoffExchangePromises = new Map();
+function exchangeCodeOnce(code) {
+  if (!handoffExchangePromises.has(code)) {
+    const promise = api('/auth/handoff/exchange', {
+      method: 'POST',
+      body: { code, targetApp: 'admin' },
+      auth: false,
+    }).finally(() => {
+      setTimeout(() => handoffExchangePromises.delete(code), 5000);
+    });
+    handoffExchangePromises.set(code, promise);
+  }
+  return handoffExchangePromises.get(code);
+}
+
 const hasHandoffParams = () => {
   if (typeof window === 'undefined') return false;
   try {
@@ -28,17 +44,14 @@ export function AuthProvider({ children }) {
         const urlToken = params.get('token');
 
         if (urlCode) {
-          // Immediately strip code from URL to prevent back-button or history reuse
+          // Strip code from URL after registering the shared exchange promise
+          const promise = exchangeCodeOnce(urlCode);
           const cleanUrl = window.location.pathname + (window.location.hash || '');
           window.history.replaceState({}, document.title, cleanUrl);
 
           try {
             setLoading(true);
-            const res = await api('/auth/handoff/exchange', {
-              method: 'POST',
-              body: { code: urlCode, targetApp: 'admin' },
-              auth: false,
-            });
+            const res = await promise;
             if (res.data?.token && res.data?.user?.role === 'admin') {
               tokenStore.set(res.data.token);
               if (isMounted) {
@@ -47,6 +60,7 @@ export function AuthProvider({ children }) {
               }
               return;
             }
+            throw new Error('Invalid administrator handoff response');
           } catch (err) {
             console.error('Admin handoff code exchange failed:', err.message);
             tokenStore.clear();

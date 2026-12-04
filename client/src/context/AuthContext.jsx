@@ -3,6 +3,22 @@ import { api, tokenStore } from '../services/api';
 
 const AuthContext = createContext(null);
 
+// Deduplicate single-use handoff code exchanges across React StrictMode double-mounts
+const handoffExchangePromises = new Map();
+function exchangeCodeOnce(code) {
+  if (!handoffExchangePromises.has(code)) {
+    const promise = api('/auth/handoff/exchange', {
+      method: 'POST',
+      body: { code, targetApp: 'customer' },
+      auth: false,
+    }).finally(() => {
+      setTimeout(() => handoffExchangePromises.delete(code), 5000);
+    });
+    handoffExchangePromises.set(code, promise);
+  }
+  return handoffExchangePromises.get(code);
+}
+
 const hasHandoffParams = () => {
   if (typeof window === 'undefined') return false;
   try {
@@ -28,17 +44,13 @@ export function AuthProvider({ children }) {
         const urlToken = params.get('token');
 
         if (urlCode) {
-          // Immediately strip code from URL to prevent back-button or history reuse
+          const promise = exchangeCodeOnce(urlCode);
           const cleanUrl = window.location.pathname + (window.location.hash || '');
           window.history.replaceState({}, document.title, cleanUrl);
 
           try {
             setLoading(true);
-            const res = await api('/auth/handoff/exchange', {
-              method: 'POST',
-              body: { code: urlCode, targetApp: 'customer' },
-              auth: false,
-            });
+            const res = await promise;
             if (res.data?.token) {
               tokenStore.set(res.data.token);
               if (isMounted) {

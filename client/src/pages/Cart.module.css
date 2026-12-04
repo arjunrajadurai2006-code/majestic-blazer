@@ -1,5 +1,6 @@
 .page {
-  padding: 48px 0 96px;
+  padding-top: 48px;
+  padding-bottom: 96px;
   background: var(--color-page-bg);
 }
 
@@ -541,7 +542,8 @@
 
 @media (max-width: 640px) {
   .page {
-    padding: 32px 0 64px;
+    padding-top: 32px;
+    padding-bottom: 64px;
   }
 
   .itemRow {

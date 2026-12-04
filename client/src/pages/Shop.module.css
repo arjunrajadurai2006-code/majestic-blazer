@@ -6,7 +6,7 @@
 .header {
   background: var(--color-section-alt);
   border-bottom: 1px solid var(--color-border);
-  padding: 72px 0 64px;
+  padding: 56px 0 48px;
   text-align: center;
 }
 
@@ -38,7 +38,7 @@
 }
 
 .main {
-  margin-top: 48px;
+  margin-top: 40px;
 }
 
 .mobileBar {
@@ -71,8 +71,8 @@
 
 .layout {
   display: grid;
-  grid-template-columns: 270px 1fr;
-  gap: 48px;
+  grid-template-columns: 280px 1fr;
+  gap: 44px;
   align-items: flex-start;
 }
 
@@ -81,10 +81,10 @@
   background: var(--color-section-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  padding: 32px 24px;
+  padding: 28px 22px;
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 28px;
 }
 
 .sidebarHeader {
@@ -93,6 +93,12 @@
   align-items: center;
   border-bottom: 1px solid var(--color-border);
   padding-bottom: 16px;
+}
+
+.sidebarHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .sidebarHeader h3 {
@@ -167,73 +173,6 @@
   accent-color: var(--color-obsidian);
 }
 
-.categoryList {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-height: 210px;
-}
-
-.filterChip {
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--color-text-secondary);
-  text-align: left;
-  padding: 8px 14px;
-  font-size: 0.85rem;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: all var(--transition-fast);
-}
-
-.filterChip:hover {
-  color: var(--color-text-primary);
-  background: var(--color-surface-hover, #F0F0F0);
-}
-
-.chipActive,
-.filterChip.chipActive,
-.filterChip.chipActive:hover {
-  background: var(--color-obsidian);
-  border-color: var(--color-obsidian);
-  color: #FFFFFF !important;
-  font-weight: 600;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
-.sizeGrid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.sizeBtn {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  color: var(--color-text-secondary);
-  padding: 10px 8px;
-  font-size: 0.82rem;
-  font-weight: 500;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  transition: all var(--transition-fast);
-}
-
-.sizeBtn:hover {
-  border-color: var(--color-text-primary);
-  color: var(--color-text-primary);
-}
-
-.sizeActive,
-.sizeBtn.sizeActive,
-.sizeBtn.sizeActive:hover,
-.sizeBtn.sizeActive:focus {
-  background: var(--color-obsidian) !important;
-  color: #FFFFFF !important;
-  border-color: var(--color-obsidian) !important;
-  font-weight: 700;
-}
-
 .colorList {
   display: flex;
   flex-wrap: wrap;
@@ -289,6 +228,10 @@
 
 .priceDash {
   color: var(--color-text-secondary);
+}
+
+.content {
+  min-width: 0;
 }
 
 /* Toolbar */
@@ -505,9 +448,29 @@
   border-color: var(--color-rich-black);
 }
 
+@media (max-width: 1120px) {
+  .layout {
+    grid-template-columns: 260px 1fr;
+    gap: 32px;
+  }
+}
+
 @media (max-width: 1024px) {
   .grid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 18px;
+  }
+}
+
+@media (max-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .skeleton {
+    min-height: unset;
+    aspect-ratio: 3 / 4.8;
   }
 }
 
@@ -551,34 +514,52 @@
 
 @media (max-width: 640px) {
   .header {
-    padding: 44px 0 36px;
+    padding: 32px 0 28px;
+  }
+
+  .main {
+    margin-top: 24px;
   }
 
   .mobileBar {
     gap: 10px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    margin-bottom: 18px;
   }
 
   .filterToggleBtn {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
     justify-content: center;
     padding: 8px 12px;
     font-size: 0.78rem;
+    height: 44px;
+  }
+
+  .sortMobileWrap {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .sortSelect {
-    flex: 1;
+    width: 100%;
     padding: 8px 10px;
     font-size: 16px !important;
-    min-height: 44px;
+    height: 44px;
     -webkit-appearance: menulist;
     appearance: menulist;
     touch-action: manipulation;
   }
 
+  .grid {
+    gap: 16px;
+  }
+
   .pagination {
     gap: 10px;
     flex-wrap: wrap;
+    margin-top: 36px;
+    padding-top: 24px;
   }
 
   .pageBtn {
@@ -587,19 +568,16 @@
   }
 }
 
-@media (max-width: 580px) {
+@media (max-width: 480px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
   }
 }
 
 @media (max-width: 400px) {
   .sidebar {
     padding: 24px 16px;
-  }
-
-  .sizeGrid {
-    grid-template-columns: repeat(3, 1fr);
   }
 }
 

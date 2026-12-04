@@ -483,7 +483,9 @@ export const recordPayment = async ({
 };
 
 export const listAll = async ({ page = 1, limit = 20 }) => {
-  const offset = (Number(page) - 1) * Number(limit);
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  const offset = (safePage - 1) * safeLimit;
   const countRes = await pool.query('SELECT COUNT(*) AS total FROM payments');
   const total = Number(countRes.rows[0]?.total || 0);
 
@@ -493,9 +495,9 @@ export const listAll = async ({ page = 1, limit = 20 }) => {
      FROM payments p
      LEFT JOIN users u ON u.id = p.user_id
      LEFT JOIN orders o ON o.id = p.order_id
-     ORDER BY p.created_at DESC
+     ORDER BY p.created_at DESC, p.id DESC
      LIMIT $1 OFFSET $2`,
-    [limit, offset]
+    [safeLimit, offset]
   );
   return { items, total };
 };

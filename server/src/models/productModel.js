@@ -95,14 +95,16 @@ export const list = async ({
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-  let orderBy = 'p.created_at DESC';
-  if (sort === 'price_asc') orderBy = 'p.sale_price ASC NULLS LAST';
-  else if (sort === 'price_desc') orderBy = 'p.sale_price DESC NULLS LAST';
-  else if (sort === 'rating') orderBy = 'avg_rating DESC, p.created_at DESC';
+  let orderBy = 'p.created_at DESC, p.id DESC';
+  if (sort === 'price_asc') orderBy = 'p.sale_price ASC NULLS LAST, p.id ASC';
+  else if (sort === 'price_desc') orderBy = 'p.sale_price DESC NULLS LAST, p.id DESC';
+  else if (sort === 'rating') orderBy = 'avg_rating DESC, p.created_at DESC, p.id DESC';
 
   const countSql = `SELECT COUNT(*) AS total FROM products p JOIN categories c ON c.id = p.category_id ${whereSql}`;
-  const offset = (Number(page) - 1) * Number(limit);
-  const queryParams = [...whereParams, Number(limit), offset];
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.max(1, Number(limit) || 12);
+  const offset = (safePage - 1) * safeLimit;
+  const queryParams = [...whereParams, safeLimit, offset];
   const itemsSql = `SELECT ${LIST_COLUMNS} ${LIST_JOINS}
      ${whereSql} ORDER BY ${orderBy} LIMIT $${whereParams.length + 1} OFFSET $${whereParams.length + 2}`;
 

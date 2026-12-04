@@ -883,14 +883,18 @@
 
   .relatedGrid {
     grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-width: 768px) {
+  .relatedGrid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
   }
 }
 
 @media (max-width: 580px) {
-  .relatedGrid {
-    grid-template-columns: 1fr;
-  }
-
   .datePickerGrid {
     grid-template-columns: 1fr;
   }
@@ -932,6 +936,10 @@
   .wishBtn {
     width: 100%;
     height: 48px;
+  }
+
+  .relatedGrid {
+    gap: 10px;
   }
 
   .buyPanel,

@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { Plus, Edit2, Trash2, Eye, Search, CheckCircle, XCircle, Upload } from 'lucide-react';
 import { api, uploadImage } from '../services/api';
+import Pagination from '../components/Pagination';
 import styles from '../styles/adminShared.module.css';
 
 const DEFAULT_SIZES = ['36R', '38R', '40R', '42R', '44R'];
@@ -20,6 +21,9 @@ export default function Products() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -52,16 +56,22 @@ export default function Products() {
     variants: DEFAULT_SIZES.map(s => ({ size: s, sku: '', stockQuantity: 3 }))
   });
 
-  const loadData = async () => {
+  const loadProducts = async (targetPage = page, targetSearch = search, targetCategory = selectedCategory) => {
     try {
       setLoading(true);
       setError('');
-      const [prodRes, catRes] = await Promise.all([
-        api.get('/products?limit=50&all=true'),
-        api.get('/categories')
-      ]);
+      const q = new URLSearchParams();
+      q.set('all', 'true');
+      q.set('limit', '20');
+      q.set('page', String(targetPage));
+      if (targetSearch.trim()) q.set('search', targetSearch.trim());
+      if (targetCategory) q.set('category', targetCategory);
+
+      const prodRes = await api.get(`/products?${q.toString()}`);
       setProducts(prodRes.data || []);
-      setCategories(catRes.data || []);
+      const totalCount = prodRes.meta?.total || 0;
+      setTotal(totalCount);
+      setTotalPages(prodRes.meta?.totalPages || Math.max(1, Math.ceil(totalCount / 20)));
     } catch (err) {
       setError(err.message || 'Failed to load products');
     } finally {
@@ -69,9 +79,22 @@ export default function Products() {
     }
   };
 
+  const loadData = async () => {
+    await loadProducts(page, search, selectedCategory);
+  };
+
   useEffect(() => {
-    loadData();
+    api.get('/categories')
+      .then((catRes) => setCategories(catRes.data || []))
+      .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadProducts(page, search, selectedCategory);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [page, search, selectedCategory]);
 
   const openAddModal = () => {
     setEditingProduct(null);
@@ -402,13 +425,7 @@ export default function Products() {
     }
   };
 
-  const filteredProducts = products.filter(p => {
-    const matchesSearch = !search || 
-      p.name?.toLowerCase().includes(search.toLowerCase()) || 
-      p.slug?.toLowerCase().includes(search.toLowerCase());
-    const matchesCat = !selectedCategory || String(p.category_id) === String(selectedCategory);
-    return matchesSearch && matchesCat;
-  });
+  const filteredProducts = products;
 
   const formatCurrency = (amt) =>
     amt ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amt) : '—';
@@ -439,17 +456,23 @@ export default function Products() {
             className={styles.searchInput}
             placeholder="Search blazers by name or style code..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
         <select
           className={styles.selectInput}
           value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value)}
+          onChange={(e) => {
+            setSelectedCategory(e.target.value);
+            setPage(1);
+          }}
         >
           <option value="">All Categories</option>
           {categories.map(c => (
-            <option key={c.id} value={c.id}>{c.name}</option>
+            <option key={c.id} value={c.slug}>{c.name}</option>
           ))}
         </select>
       </div>
@@ -520,6 +543,15 @@ export default function Products() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        limit={20}
+        loading={loading}
+        onPageChange={(nextPage) => setPage(nextPage)}
+      />
 
       {/* Add / Edit Modal */}
       {isModalOpen && (
@@ -746,13 +778,13 @@ export default function Products() {
                 <div className={`${styles.formGroup} ${styles.formFull}`}>
                   <label style={{ marginBottom: '0.5rem', display: 'block' }}>Size Variants & Stock Units</label>
                   <div style={{ background: '#F7F7F7', padding: '0.75rem', borderRadius: '4px', border: '1px solid #E5E5E5' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '80px 1fr 120px', gap: '8px', marginBottom: '8px', fontSize: '0.75rem', color: '#666666', textTransform: 'uppercase' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(48px, 72px) minmax(90px, 1fr) minmax(72px, 110px)', gap: '8px', marginBottom: '8px', fontSize: '0.75rem', color: '#666666', textTransform: 'uppercase' }}>
                       <div>Size</div>
                       <div>SKU Code</div>
                       <div>Stock Units</div>
                     </div>
                     {formData.variants.map((v, i) => (
-                      <div key={v.size} style={{ display: 'grid', gridTemplateColumns: '80px 1fr 120px', gap: '8px', marginBottom: '6px' }}>
+                      <div key={v.size} style={{ display: 'grid', gridTemplateColumns: 'minmax(48px, 72px) minmax(90px, 1fr) minmax(72px, 110px)', gap: '8px', marginBottom: '6px' }}>
                         <div style={{ padding: '6px 8px', fontWeight: 600, color: '#111111' }}>{v.size}</div>
                         <input
                           type="text"

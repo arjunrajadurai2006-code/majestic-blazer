@@ -57,22 +57,14 @@ export const getApiUrl = (path) => {
   if (API_BASE.endsWith('/api') && cleanPath.startsWith('/api/')) {
     cleanPath = cleanPath.slice(4);
   }
-  const base = `${API_BASE}${cleanPath}`;
-  if (cleanPath.startsWith('/invoices/') && cleanPath.endsWith('/pdf')) {
-    const token = tokenStore.get();
-    if (token && !base.includes('token=')) {
-      const sep = base.includes('?') ? '&' : '?';
-      return `${base}${sep}token=${encodeURIComponent(token)}`;
-    }
-  }
-  return base;
+  return `${API_BASE}${cleanPath}`;
 };
 
-export async function api(path, { method = 'GET', body, auth = true } = {}) {
-  const headers = {};
-  if (body) headers['Content-Type'] = 'application/json';
+export async function api(path, { method = 'GET', body, headers: customHeaders = {}, auth = true } = {}) {
+  const headers = { ...customHeaders };
+  if (body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const token = tokenStore.get();
-  if (auth && token) headers.Authorization = `Bearer ${token}`;
+  if (auth && token && !headers.Authorization) headers.Authorization = `Bearer ${token}`;
 
   const url = path.startsWith('http') ? path : getApiUrl(path);
 

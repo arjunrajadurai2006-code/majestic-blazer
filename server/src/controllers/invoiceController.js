@@ -134,23 +134,51 @@ export const downloadPdf = asyncHandler(async (req, res) => {
 });
 
 export const list = asyncHandler(async (req, res) => {
-  const { page = 1, limit = 20 } = req.query;
-  const offset = (Number(page) - 1) * Number(limit);
-  const countRes = await pool.query('SELECT COUNT(*) AS total FROM invoices');
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = String(req.query.search || '').trim();
+  const offset = (page - 1) * limit;
+
+  const params = [];
+  let whereSql = '';
+  if (search) {
+    params.push(`%${search}%`);
+    whereSql = 'WHERE (i.invoice_number ILIKE $1 OR o.order_number ILIKE $1 OR u.full_name ILIKE $1)';
+  }
+
+  const countRes = await pool.query(
+    `SELECT COUNT(*) AS total
+     FROM invoices i
+     LEFT JOIN orders o ON o.id = i.order_id
+     LEFT JOIN users u ON u.id = o.user_id
+     ${whereSql}`,
+    params
+  );
   const total = Number(countRes.rows[0]?.total || 0);
 
+  const queryParams = [...params, limit, offset];
   const { rows: items } = await pool.query(
     `SELECT i.*, o.order_number,
        u.full_name AS customer_name
      FROM invoices i
      LEFT JOIN orders o ON o.id = i.order_id
      LEFT JOIN users u ON u.id = o.user_id
-     ORDER BY i.issued_at DESC
-     LIMIT $1 OFFSET $2`,
-    [Number(limit), offset]
+     ${whereSql}
+     ORDER BY i.issued_at DESC, i.id DESC
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    queryParams
   );
 
-  res.json({ success: true, data: items, meta: { total } });
+  res.json({
+    success: true,
+    data: items,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
 });
 
 /**
@@ -288,7 +316,7 @@ export async function getThermalReceiptData(id, lookupType = null) {
     business: {
       name: 'MAJESTIC BLAZER',
       tagline: 'STYLE THAT SPEAKS',
-      address: 'Sathy Road, Kurumbampalayam, Coimbatore - 641107',
+      address: 'Majestic Blazer Shop – First Floor, Shop No. 99/6, Sathy Rd, Opp. to Saravana Bhavan Hotel, Kurumbapalayam, Coimbatore - 641107',
       phone: '+91 8903238882',
       email: 'contact@majesticblazer.com',
     },

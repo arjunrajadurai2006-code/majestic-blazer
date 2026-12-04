@@ -4,9 +4,20 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
 
 export const list = asyncHandler(async (req, res) => {
-  const { search, page, limit } = req.query;
+  const { search } = req.query;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const result = await User.listCustomers({ search, page, limit });
-  res.json({ success: true, data: result.items, meta: { total: result.total } });
+  res.json({
+    success: true,
+    data: result.items,
+    meta: {
+      total: result.total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(result.total / limit)),
+    },
+  });
 });
 
 export const getById = asyncHandler(async (req, res) => {

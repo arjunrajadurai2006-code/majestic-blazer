@@ -32,6 +32,8 @@ export default function AdminLayout() {
   const sidebarRef = useRef(null);
   const hamburgerBtnRef = useRef(null);
   const closeDrawerBtnRef = useRef(null);
+  const cancelBtnRef = useRef(null);
+  const signOutTriggerRef = useRef(null);
 
   const closeMobileMenu = useCallback((restoreFocus = false) => {
     setMobileMenuOpen(false);
@@ -170,6 +172,7 @@ export default function AdminLayout() {
           </ul>
         </nav>
         <button
+          ref={signOutTriggerRef}
           type="button"
           className={styles.logout}
           onClick={() => {
@@ -249,6 +252,7 @@ export default function AdminLayout() {
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
               <button
+                ref={cancelBtnRef}
                 type="button"
                 style={{
                   padding: '0.6rem 1.2rem',
@@ -265,6 +269,7 @@ export default function AdminLayout() {
                 Cancel
               </button>
               <button
+                ref={cancelBtnRef}
                 type="button"
                 style={{
                   padding: '0.6rem 1.2rem',
