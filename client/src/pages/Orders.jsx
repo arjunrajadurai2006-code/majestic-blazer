@@ -4,6 +4,7 @@ import { Package, ArrowRight } from 'lucide-react';
 import { api } from '../services/api';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import { useDocumentSeo } from '../utils/seo';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError } from '../utils/responsiveImage';
 import styles from './Orders.module.css';
 
 export default function Orders() {
@@ -73,7 +74,7 @@ export default function Orders() {
               <div className={styles.itemList}>
                 {order.items?.map((item) => (
                   <div key={item.id} className={styles.itemRow}>
-                    <img src={item.imageUrl} alt={item.productName} className={styles.itemImg} loading="lazy" decoding="async" width="80" height="100" />
+                    <img src={item.imageUrl || FALLBACK_PRODUCT_IMAGE} alt={item.productName} className={styles.itemImg} loading="lazy" decoding="async" width="80" height="100" onError={handleImageError} />
                     <div className={styles.itemInfo}>
                       <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
                         {item.productName}

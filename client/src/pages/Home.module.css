@@ -10,33 +10,48 @@
   display: flex;
   align-items: center;
   background-color: #080808;
-  background-image: radial-gradient(circle at 75% 35%, rgba(20, 20, 20, 0.4) 0%, rgba(8, 8, 8, 0.96) 75%),
-    url('/assets/hero/luxury-menswear-hero.webp');
+  background-image: url('/assets/hero/luxury-menswear-hero.webp');
   background-size: cover;
-  background-position: center 25%;
+  background-position: 68% 22%;
   border-bottom: 1px solid #202020;
   overflow: hidden;
-}
-
-@media (max-width: 768px) {
-  .hero {
-    background-image: radial-gradient(circle at 75% 35%, rgba(20, 20, 20, 0.4) 0%, rgba(8, 8, 8, 0.96) 75%),
-      url('/assets/hero/luxury-menswear-hero-mobile.webp');
-  }
 }
 
 .heroBackdrop {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(8, 8, 8, 0.96) 0%, rgba(8, 8, 8, 0.82) 48%, rgba(8, 8, 8, 0.45) 85%, rgba(8, 8, 8, 0.25) 100%);
+  background: linear-gradient(
+    90deg,
+    rgba(8, 8, 8, 0.78) 0%,
+    rgba(8, 8, 8, 0.54) 38%,
+    rgba(8, 8, 8, 0.18) 68%,
+    rgba(8, 8, 8, 0.04) 100%
+  );
+}
+
+@media (max-width: 768px) {
+  .hero {
+    background-image: url('/assets/hero/luxury-menswear-hero-mobile.webp');
+    background-position: center 20%;
+  }
+
+  .heroBackdrop {
+    background: linear-gradient(
+      180deg,
+      rgba(8, 8, 8, 0.62) 0%,
+      rgba(8, 8, 8, 0.48) 50%,
+      rgba(8, 8, 8, 0.72) 100%
+    );
+  }
 }
 
 .heroContent {
   position: relative;
   z-index: 2;
-  max-width: 760px;
+  max-width: 600px;
   width: 100%;
   padding: 80px 0;
+  text-align: left;
 }
 
 .heroEyebrow {
@@ -77,11 +92,11 @@
 }
 
 .heroSubtitle {
-  font-size: clamp(0.98rem, 1.35vw, 1.15rem);
+  font-size: clamp(0.98rem, 1.35vw, 1.12rem);
   line-height: 1.72;
-  color: #BDBDBD;
+  color: #D4D4D4;
   margin-bottom: 38px;
-  max-width: 580px;
+  max-width: 520px;
   font-weight: 300;
 }
 

@@ -31,6 +31,8 @@ app.use(
 
 // Explicit CORS allowlists: strict production origins and necessary local development origins
 const PRODUCTION_ORIGINS = [
+  'https://majesticblazer.in',
+  'https://www.majesticblazer.in',
   'https://majestic-blazer-id.vercel.app',
   'https://majestic-blazer.vercel.app',
   'https://majestic-blazer-miup.vercel.app',
@@ -100,6 +102,7 @@ export const corsOptions = {
 };
 
 app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 if (!env.isProd) app.use(morgan('dev'));
 

@@ -12,6 +12,7 @@ export const ADMIN_NAV = [
   { to: '/categories', label: 'Categories' },
   { to: '/inventory', label: 'Inventory' },
   { to: '/orders', label: 'Orders' },
+  { to: '/pos', label: 'POS / Walk-in Sales' },
   { to: '/customers', label: 'Customers' },
   { to: '/payments', label: 'Payments' },
   { to: '/coupons', label: 'Coupons' },

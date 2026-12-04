@@ -67,6 +67,9 @@ export const createRazorpayOrder = async ({
   }
 
   const amountInPaise = Math.round(payableAmount * 100);
+  if (amountInPaise < 100) {
+    throw new AppError('Minimum payable amount is 100 paise (INR 1.00)', 400);
+  }
 
   // Check if an existing paid payment already exists for this order
   if (orderId) {
@@ -160,6 +163,7 @@ export const createRazorpayOrder = async ({
 
   return {
     ...razorpayOrder,
+    order_id: razorpayOrder.id,
     paymentRecordId: paymentRows[0]?.id,
     key: env.razorpay.keyId || 'rzp_test_mock_key',
     keyId: env.razorpay.keyId || 'rzp_test_mock_key',

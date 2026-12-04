@@ -9,7 +9,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr 1fr 1.8fr;
+  grid-template-columns: 1.8fr 1fr 1fr 1.6fr;
   gap: 48px;
 }
 

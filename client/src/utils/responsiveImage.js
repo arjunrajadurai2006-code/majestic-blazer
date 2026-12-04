@@ -4,6 +4,16 @@
  */
 const RESPONSIVE_FOLDERS = ['/assets/products/', '/assets/collections/', '/assets/craftsmanship/', '/assets/editorial/', '/assets/brand/'];
 
+export const FALLBACK_PRODUCT_IMAGE = '/assets/products/imperial-navy-velvet-front.webp';
+
+export function handleImageError(e) {
+  const img = e.currentTarget;
+  if (img.dataset.fallbackApplied) return;
+  img.dataset.fallbackApplied = '1';
+  img.srcset = '';
+  img.src = FALLBACK_PRODUCT_IMAGE;
+}
+
 export function getResponsiveWebpSrcSet(src) {
   if (!src || typeof src !== 'string') return undefined;
   if (!src.endsWith('.webp')) return undefined;

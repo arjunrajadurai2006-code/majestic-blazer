@@ -220,6 +220,14 @@ export default function Products() {
     setFormData(prev => ({ ...prev, imageUrls: list.join('\n') }));
   };
 
+  const handleMoveImage = (index, direction) => {
+    const list = formData.imageUrls.split('\n').map(u => u.trim()).filter(Boolean);
+    const target = index + direction;
+    if (target < 0 || target >= list.length) return;
+    [list[index], list[target]] = [list[target], list[index]];
+    setFormData(prev => ({ ...prev, imageUrls: list.join('\n') }));
+  };
+
   const handleFileUpload = async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -475,6 +483,15 @@ export default function Products() {
                       <img
                         src={p.image_url || p.primary_image || '/assets/products/imperial-navy-velvet-front.webp'}
                         alt={p.name}
+                        loading="lazy"
+                        width="42"
+                        height="52"
+                        onError={(e) => {
+                          if (!e.currentTarget.dataset.fb) {
+                            e.currentTarget.dataset.fb = '1';
+                            e.currentTarget.src = '/assets/products/imperial-navy-velvet-front.webp';
+                          }
+                        }}
                         style={{ width: '42px', height: '52px', objectFit: 'cover', borderRadius: '2px', border: '1px solid #E5E5E5' }}
                       />
                       <div>
@@ -703,12 +720,20 @@ export default function Products() {
                   />
                   {formData.imageUrls && (
                     <div style={{ display: 'flex', gap: '10px', marginTop: '8px', overflowX: 'auto', paddingBottom: '6px' }}>
-                      {formData.imageUrls.split('\n').map(u => u.trim()).filter(Boolean).map((u, i) => (
+                      {formData.imageUrls.split('\n').map(u => u.trim()).filter(Boolean).map((u, i, arr) => (
                         <div key={`${u}-${i}`} style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                           <div style={{ position: 'relative' }}>
                             <img
                               src={u}
                               alt={`Preview ${i + 1}`}
+                              width="64"
+                              height="78"
+                              onError={(e) => {
+                                if (!e.currentTarget.dataset.fb) {
+                                  e.currentTarget.dataset.fb = '1';
+                                  e.currentTarget.src = '/assets/products/imperial-navy-velvet-front.webp';
+                                }
+                              }}
                               style={{ width: '64px', height: '78px', objectFit: 'cover', borderRadius: '2px', border: i === 0 ? '2px solid #b99a58' : '1px solid #333' }}
                             />
                             <button
@@ -726,16 +751,42 @@ export default function Products() {
                               </span>
                             )}
                           </div>
-                          {i > 0 && (
-                            <button
-                              type="button"
-                              className={`${styles.btnSecondary} ${styles.btnSmall}`}
-                              style={{ fontSize: '10px', padding: '2px 6px' }}
-                              onClick={() => handleSetPrimaryImage(i)}
-                            >
-                              Set Primary
-                            </button>
-                          )}
+                          <div style={{ display: 'flex', gap: '3px' }}>
+                            {i > 0 && (
+                              <button
+                                type="button"
+                                className={`${styles.btnSecondary} ${styles.btnSmall}`}
+                                style={{ fontSize: '10px', padding: '2px 5px' }}
+                                onClick={() => handleMoveImage(i, -1)}
+                                title="Move left"
+                                aria-label={`Move image ${i + 1} left`}
+                              >
+                                ←
+                              </button>
+                            )}
+                            {i > 0 && (
+                              <button
+                                type="button"
+                                className={`${styles.btnSecondary} ${styles.btnSmall}`}
+                                style={{ fontSize: '10px', padding: '2px 5px' }}
+                                onClick={() => handleSetPrimaryImage(i)}
+                              >
+                                Set Primary
+                              </button>
+                            )}
+                            {i < arr.length - 1 && (
+                              <button
+                                type="button"
+                                className={`${styles.btnSecondary} ${styles.btnSmall}`}
+                                style={{ fontSize: '10px', padding: '2px 5px' }}
+                                onClick={() => handleMoveImage(i, 1)}
+                                title="Move right"
+                                aria-label={`Move image ${i + 1} right`}
+                              >
+                                →
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>

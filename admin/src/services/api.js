@@ -1,21 +1,29 @@
 function resolveApiBase() {
   const raw = (import.meta.env.VITE_API_URL || '').trim();
 
-  // If running in browser on unified custom domain or Vercel, use relative same-origin /api
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname;
-    if (host === 'majesticblazer.com' || host === 'www.majesticblazer.com' || host.includes('vercel.app')) {
-      return '/api';
-    }
-  }
-
   if (!raw) {
-    // If running in browser and on standalone production host, default to deployed Railway API
+    // If running in browser on unified custom domain, use relative same-origin /api
     if (typeof window !== 'undefined') {
-      const h = window.location.hostname;
-      const isLocalHost = h === 'localhost' || h === '127.0.0.1' || /^10\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) || /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h) || h.endsWith('.local');
+      const host = window.location.hostname;
+      if (
+        host === 'majesticblazer.com' ||
+        host === 'www.majesticblazer.com' ||
+        host === 'majesticblazer.in' ||
+        host === 'www.majesticblazer.in'
+      ) {
+        return '/api';
+      }
+
+      // On standalone production hosts (e.g. majestic-blazer-miup.vercel.app), default to Render backend
+      const isLocalHost =
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        /^10\.\d+\.\d+\.\d+$/.test(host) ||
+        /^192\.168\.\d+\.\d+$/.test(host) ||
+        /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host) ||
+        host.endsWith('.local');
       if (!isLocalHost) {
-        return 'https://majestic-blazer-production.up.railway.app/api';
+        return 'https://majestic-blazer.onrender.com/api';
       }
     }
     return '/api';

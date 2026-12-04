@@ -7,6 +7,7 @@ import { useWishlist } from '../../context/WishlistContext';
 import { useToast } from '../../context/ToastContext';
 import { getPendingGuestAction, executePendingGuestAction } from '../../services/guestAction';
 import { api, tokenStore } from '../../services/api';
+import { fetchBrandTagline, getCachedBrandTagline } from '../../services/brandSettings';
 import { ADMIN_APP_URL } from '../../config/urls';
 import Logo from './Logo';
 import styles from './AuthForm.module.css';
@@ -35,7 +36,7 @@ export default function AuthForm({ mode = 'login' }) {
   const [actionSuccess, setActionSuccess] = useState('');
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [brandTagline, setBrandTagline] = useState('STYLE THAT SPEAKS');
+  const [brandTagline, setBrandTagline] = useState(() => getCachedBrandTagline());
 
   // Forgot password modal
   const [showForgot, setShowForgot] = useState(false);
@@ -45,13 +46,13 @@ export default function AuthForm({ mode = 'login' }) {
 
   // Fetch brand tagline
   useEffect(() => {
-    api('/settings', { auth: false })
-      .then((res) => {
-        if (res.data?.brand_tagline) {
-          setBrandTagline(res.data.brand_tagline.toUpperCase());
-        }
-      })
-      .catch(() => {});
+    let active = true;
+    fetchBrandTagline().then((tagline) => {
+      if (active && tagline) setBrandTagline(tagline);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Clear errors when switching roles or modes

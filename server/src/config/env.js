@@ -140,9 +140,9 @@ export const env = {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   },
   razorpay: {
-    keyId: process.env.RAZORPAY_KEY_ID || '',
-    keySecret: process.env.RAZORPAY_KEY_SECRET || '',
-    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
+    keyId: (process.env.RAZORPAY_KEY_ID || '').trim(),
+    keySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
+    webhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim(),
     isLive: Boolean(process.env.RAZORPAY_LIVE === 'true'),
     mockMode: Boolean(
       process.env.NODE_ENV !== 'production' &&
