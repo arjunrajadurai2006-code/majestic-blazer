@@ -104,6 +104,57 @@
   font-size: 0.9rem;
 }
 
+.toc {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.tocTitle {
+  font-size: 0.78rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-silver);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.tocList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px 16px;
+}
+
+.tocList a {
+  color: var(--color-silver-muted);
+  text-decoration: none;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  transition: color var(--transition-fast);
+}
+
+.tocList a:hover,
+.tocList a:focus-visible {
+  color: var(--color-white);
+  text-decoration: underline;
+}
+
+.inlineLink {
+  color: var(--color-silver-light);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.inlineLink:hover,
+.inlineLink:focus-visible {
+  color: var(--color-white);
+}
+
 @media (max-width: 640px) {
   .page {
     padding-top: 36px;

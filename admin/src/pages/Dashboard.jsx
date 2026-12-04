@@ -327,6 +327,15 @@ export default function Dashboard() {
                             <img
                               src={b.image_url}
                               alt={b.name}
+                              loading="lazy"
+                              width="36"
+                              height="48"
+                              onError={(e) => {
+                                if (!e.currentTarget.dataset.fb) {
+                                  e.currentTarget.dataset.fb = '1';
+                                  e.currentTarget.src = '/assets/products/imperial-navy-velvet-front.webp';
+                                }
+                              }}
                               style={{ width: 36, height: 48, objectFit: 'cover', borderRadius: 3, border: '1px solid #E5E5E5' }}
                             />
                           ) : (

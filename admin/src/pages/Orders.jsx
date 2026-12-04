@@ -246,8 +246,12 @@ export default function Orders() {
                     <strong style={{ color: '#111111' }}>{formatCurrency(o.total || o.total_amount)}</strong>
                   </td>
                   <td>
-                    <span style={{ fontSize: '0.85rem', color: (o.delivery_type || o.fulfillment_type) === 'pickup' ? '#b99a58' : '#666666' }}>
-                      {(o.delivery_type || o.fulfillment_type) === 'pickup' ? 'Coimbatore Atelier Pickup' : 'Courier Delivery'}
+                    <span style={{ fontSize: '0.85rem', color: (o.delivery_type || o.fulfillment_type) === 'pos' ? '#111111' : (o.delivery_type || o.fulfillment_type) === 'pickup' ? '#b99a58' : '#666666', fontWeight: (o.delivery_type || o.fulfillment_type) === 'pos' ? 600 : 400 }}>
+                      {(o.delivery_type || o.fulfillment_type) === 'pos'
+                        ? 'POS / In-Store Sale'
+                        : (o.delivery_type || o.fulfillment_type) === 'pickup'
+                          ? 'Coimbatore Atelier Pickup'
+                          : 'Courier Delivery'}
                     </span>
                   </td>
                   <td>
@@ -332,7 +336,12 @@ export default function Orders() {
                 <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#b99a58', letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
                   Fulfillment Destination
                 </span>
-                {selectedOrder.fulfillment_type === 'pickup' || selectedOrder.delivery_type === 'pickup' ? (
+                {(selectedOrder.fulfillment_type || selectedOrder.delivery_type) === 'pos' ? (
+                  <div style={{ fontSize: '0.85rem', color: '#111111' }}>
+                    <strong>POS / In-Store Walk-in Sale</strong><br />
+                    Sathy Road, Kurumbampalayam, Coimbatore - 641107
+                  </div>
+                ) : selectedOrder.fulfillment_type === 'pickup' || selectedOrder.delivery_type === 'pickup' ? (
                   <div style={{ fontSize: '0.85rem', color: '#111111' }}>
                     <strong>Flagship Atelier In-Store Pickup</strong><br />
                     Shop 99/6, Sathy Rd, Opp. Saravana Bhavan Hotel, Kurumbapalayam, Coimbatore - 641107

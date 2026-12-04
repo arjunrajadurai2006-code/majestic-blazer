@@ -7,6 +7,7 @@ import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useToast } from '../../context/ToastContext';
 import { savePendingGuestAction } from '../../services/guestAction';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError } from '../../utils/responsiveImage';
 import styles from './QuickViewModal.module.css';
 
 export default function QuickViewModal({ productSummary, isOpen, onClose }) {
@@ -169,10 +170,13 @@ export default function QuickViewModal({ productSummary, isOpen, onClose }) {
           <div className={styles.galleryCol}>
             <div className={styles.mainImageWrap}>
               <img
-                src={selectedImage || currentProduct.image_url || images[0]?.url}
+                src={selectedImage || currentProduct.image_url || images[0]?.url || FALLBACK_PRODUCT_IMAGE}
                 alt={currentProduct.name}
                 className={styles.mainImage}
+                width="600"
+                height="800"
                 decoding="async"
+                onError={handleImageError}
               />
             </div>
 
@@ -192,6 +196,7 @@ export default function QuickViewModal({ productSummary, isOpen, onClose }) {
                       decoding="async"
                       width="60"
                       height="75"
+                      onError={handleImageError}
                     />
                   </button>
                 ))}

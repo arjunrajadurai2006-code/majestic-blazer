@@ -8,6 +8,7 @@ const Products = lazy(() => import('./pages/Products'));
 const Categories = lazy(() => import('./pages/Categories'));
 const Inventory = lazy(() => import('./pages/Inventory'));
 const Orders = lazy(() => import('./pages/Orders'));
+const PosSales = lazy(() => import('./pages/PosSales'));
 const Customers = lazy(() => import('./pages/Customers'));
 const Payments = lazy(() => import('./pages/Payments'));
 const Coupons = lazy(() => import('./pages/Coupons'));
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="categories" element={<Categories />} />
           <Route path="inventory" element={<Inventory />} />
           <Route path="orders" element={<Orders />} />
+          <Route path="pos" element={<PosSales />} />
           <Route path="customers" element={<Customers />} />
           <Route path="payments" element={<Payments />} />
           <Route path="coupons" element={<Coupons />} />

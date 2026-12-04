@@ -5,6 +5,17 @@ import { generateThermalReceiptPdf } from '../utils/thermalReceiptPdf.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
 
+function resolvePaymentMethodLabel(payment) {
+  const sig = payment?.provider_signature || '';
+  if (sig === 'pos_cash') return 'Cash';
+  if (sig === 'pos_upi') return 'UPI';
+  if (sig === 'pos_card') return 'Card';
+  if (sig === 'pos_bank_transfer') return 'Bank Transfer';
+  if (payment?.provider === 'cod') return 'Cash on Delivery';
+  if (payment?.provider === 'razorpay') return 'Razorpay';
+  return payment?.provider || 'N/A';
+}
+
 function setNoCacheHeaders(res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   res.setHeader('Pragma', 'no-cache');
@@ -68,6 +79,20 @@ export const downloadPdf = asyncHandler(async (req, res) => {
     if (!isAdmin && Number(order.user_id) !== Number(req.user.id)) {
       throw new AppError('You do not have permission to access this invoice', 403);
     }
+    const { rows: invPayRows } = await pool.query(
+      'SELECT * FROM payments WHERE order_id = $1 ORDER BY id DESC LIMIT 1',
+      [order.id]
+    );
+    const latestPay = invPayRows[0] || null;
+    const resolvedPayStatus =
+      order.status === 'cancelled'
+        ? 'cancelled'
+        : latestPay?.status === 'paid'
+          ? 'paid'
+          : latestPay?.status === 'created'
+            ? 'pending'
+            : 'paid';
+
     invoicePayload = {
       invoiceNumber: invoice.invoice_number,
       issuedAt: invoice.issued_at,
@@ -94,7 +119,8 @@ export const downloadPdf = asyncHandler(async (req, res) => {
         total: order.total,
       },
       payment: {
-        status: order.status === 'cancelled' ? 'cancelled' : 'paid',
+        method: resolvePaymentMethodLabel(latestPay),
+        status: resolvedPayStatus,
       },
     };
   } else {
@@ -347,8 +373,8 @@ export async function getThermalReceiptData(id, lookupType = null) {
       balanceAmount,
     },
     paymentInfo: {
-      provider: payments[0]?.provider || order.payment?.provider || 'N/A',
-      status: payments[0]?.status || order.payment?.status || 'pending',
+      provider: resolvePaymentMethodLabel(payments[0]) !== 'N/A' ? resolvePaymentMethodLabel(payments[0]) : (order.payment?.provider || 'N/A'),
+      status: payments[0]?.status === 'created' ? 'pending' : (payments[0]?.status || order.payment?.status || 'pending'),
     },
     terms: [
       '1. Goods once sold will not be taken back or exchanged.',
