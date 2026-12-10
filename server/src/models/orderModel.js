@@ -3,6 +3,66 @@ import { AppError } from '../utils/AppError.js';
 import * as Reservation from './reservationModel.js';
 import { ORDER_STATUSES, PERMITTED_STATUS_TRANSITIONS } from '../validators/orderValidators.js';
 
+export const initOrderItemSnapshotSchema = async () => {
+  await pool.query(`
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_name VARCHAR(200);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_slug VARCHAR(200);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_image_url VARCHAR(500);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS sku VARCHAR(80);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS size VARCHAR(20);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS color VARCHAR(80);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS material VARCHAR(120);
+
+    DO $$
+    DECLARE
+      fk_name TEXT;
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'order_items' AND column_name = 'product_id' AND is_nullable = 'NO'
+      ) THEN
+        ALTER TABLE order_items ALTER COLUMN product_id DROP NOT NULL;
+      END IF;
+
+      SELECT tc.constraint_name INTO fk_name
+      FROM information_schema.table_constraints tc
+      JOIN information_schema.key_column_usage kcu
+        ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+      JOIN information_schema.referential_constraints rc
+        ON tc.constraint_name = rc.constraint_name AND tc.table_schema = rc.constraint_schema
+      WHERE tc.table_name = 'order_items'
+        AND tc.constraint_type = 'FOREIGN KEY'
+        AND kcu.column_name = 'product_id'
+        AND rc.delete_rule <> 'SET NULL'
+      LIMIT 1;
+
+      IF fk_name IS NOT NULL THEN
+        EXECUTE format('ALTER TABLE order_items DROP CONSTRAINT %I', fk_name);
+        ALTER TABLE order_items
+          ADD CONSTRAINT order_items_product_id_fkey
+          FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
+      END IF;
+    END $$;
+
+    UPDATE order_items oi
+    SET
+      product_name = COALESCE(oi.product_name, p.name),
+      product_slug = COALESCE(oi.product_slug, p.slug),
+      product_image_url = COALESCE(
+        oi.product_image_url,
+        (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
+      ),
+      sku = COALESCE(oi.sku, pv.sku),
+      size = COALESCE(oi.size, pv.size),
+      color = COALESCE(oi.color, p.color),
+      material = COALESCE(oi.material, p.material)
+    FROM products p
+    LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+    WHERE oi.product_id = p.id
+      AND (oi.product_name IS NULL OR oi.sku IS NULL OR oi.size IS NULL);
+  `);
+};
+
 export const create = async (userId, {
   items,
   addressId = null,

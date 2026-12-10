@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { pool, testConnection } from './config/db.js';
 import { initReservationSchema, cleanupExpiredReservations } from './models/reservationModel.js';
 import { initHandoffSchema } from './services/handoffService.js';
+import { initOrderItemSnapshotSchema } from './models/orderModel.js';
 
 let cleanupTimer = null;
 
@@ -11,6 +12,7 @@ try {
   console.log('PostgreSQL connected');
   await initReservationSchema();
   await initHandoffSchema();
+  await initOrderItemSnapshotSchema();
   // Schedule 1-minute interval for cleaning up expired inventory reservations
   cleanupTimer = setInterval(() => {
     cleanupExpiredReservations().catch((err) => console.error('Reservation cleanup error:', err.message));
