@@ -76,9 +76,13 @@ export default function Orders() {
                   <div key={item.id} className={styles.itemRow}>
                     <img src={item.imageUrl || FALLBACK_PRODUCT_IMAGE} alt={item.productName} className={styles.itemImg} loading="lazy" decoding="async" width="80" height="100" onError={handleImageError} />
                     <div className={styles.itemInfo}>
-                      <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
-                        {item.productName}
-                      </Link>
+                      {!item.productDeleted && item.productSlug ? (
+                        <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
+                          {item.productName}
+                        </Link>
+                      ) : (
+                        <span className={styles.itemName}>{item.productName}</span>
+                      )}
                       <span className={styles.itemMeta}>Size: {item.size} • Qty: {item.quantity} • SKU: {item.sku}</span>
                     </div>
                     <span className={styles.itemTotal}>

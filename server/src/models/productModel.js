@@ -338,20 +338,60 @@ export const update = async (id, p) => {
   }
 };
 
+export const updateStatus = async (id, isActive) => {
+  const { rows } = await pool.query(
+    `UPDATE products
+     SET is_active = $1, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $2
+     RETURNING id`,
+    [Boolean(isActive), id]
+  );
+  return rows[0] ? rows[0].id : null;
+};
+
 export const remove = async (id) => {
+  const client = await pool.connect();
   try {
-    const { rowCount } = await pool.query('DELETE FROM products WHERE id = $1', [id]);
+    await client.query('BEGIN');
+
+    const { rows: existing } = await client.query(
+      'SELECT id, name, slug, color, material FROM products WHERE id = $1 FOR UPDATE',
+      [id]
+    );
+    if (!existing.length) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const prod = existing[0];
+
+    // Ensure all historical order_items referencing this product have complete snapshots before deletion
+    await client.query(
+      `UPDATE order_items oi
+       SET
+         product_name = COALESCE(oi.product_name, $2),
+         product_slug = COALESCE(oi.product_slug, $3),
+         product_image_url = COALESCE(
+           oi.product_image_url,
+           (SELECT url FROM product_images img WHERE img.product_id = $1 ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
+         ),
+         sku = COALESCE(oi.sku, (SELECT pv.sku FROM product_variants pv WHERE pv.id = oi.variant_id)),
+         size = COALESCE(oi.size, (SELECT pv.size FROM product_variants pv WHERE pv.id = oi.variant_id)),
+         color = COALESCE(oi.color, $4),
+         material = COALESCE(oi.material, $5),
+         product_id = NULL,
+         variant_id = NULL
+       WHERE oi.product_id = $1`,
+      [id, prod.name, prod.slug, prod.color, prod.material]
+    );
+
+    const { rowCount } = await client.query('DELETE FROM products WHERE id = $1', [id]);
+    await client.query('COMMIT');
     return rowCount > 0 ? { removed: true, archived: false } : null;
   } catch (err) {
-    if (err?.code === '23503') {
-      // Preserve order history by archiving products referenced by existing orders
-      const { rowCount } = await pool.query(
-        'UPDATE products SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
-        [id]
-      );
-      return rowCount > 0 ? { removed: true, archived: true } : null;
-    }
+    await client.query('ROLLBACK');
     throw err;
+  } finally {
+    client.release();
   }
 };
 

@@ -9,6 +9,7 @@ router.get('/', ctrl.list);
 router.get('/:id', ctrl.getById);
 router.post('/', authenticate, authorize('admin'), validate(categoryRules), ctrl.create);
 router.put('/:id', authenticate, authorize('admin'), ctrl.update);
+router.patch('/:id/status', authenticate, authorize('admin'), ctrl.updateStatus);
 router.delete('/:id', authenticate, authorize('admin'), ctrl.remove);
 
 export default router;

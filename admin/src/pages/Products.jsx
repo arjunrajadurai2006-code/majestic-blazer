@@ -84,7 +84,7 @@ export default function Products() {
   };
 
   useEffect(() => {
-    api.get('/categories')
+    api.get('/categories?includeInactive=true')
       .then((catRes) => setCategories(catRes.data || []))
       .catch(() => {});
   }, []);
@@ -417,14 +417,11 @@ export default function Products() {
     try {
       setBusyId(product.id);
       setError('');
-      await api.put(`/products/${product.id}`, {
-        categoryId: product.category_id,
-        name: product.name,
-        slug: product.slug,
+      setSuccess('');
+      const res = await api.patch(`/products/${product.id}/status`, {
         isActive: !product.is_active,
-        isPurchasable: product.is_purchasable,
-        salePrice: product.sale_price
       });
+      setSuccess(res?.message || `Product "${product.name}" is now ${!product.is_active ? 'Active' : 'Hidden'}`);
       await loadData();
     } catch (err) {
       setError(err.message || 'Failed to toggle status');
@@ -528,7 +525,8 @@ export default function Products() {
                   <td>
                     <button 
                       onClick={() => handleToggleActive(p)} 
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                      disabled={busyId === p.id}
+                      style={{ background: 'none', border: 'none', cursor: busyId === p.id ? 'wait' : 'pointer', padding: 0, opacity: busyId === p.id ? 0.6 : 1 }}
                       title="Toggle visibility"
                     >
                       {p.is_active ? (
@@ -540,10 +538,10 @@ export default function Products() {
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button className={styles.btnSecondary} onClick={() => openEditModal(p)} title="Edit Blazer">
+                      <button className={styles.btnSecondary} onClick={() => openEditModal(p)} disabled={busyId === p.id} title="Edit Blazer">
                         <Edit2 size={14} />
                       </button>
-                      <button className={styles.btnDanger} onClick={() => handleDelete(p.id, p.name)} title="Delete">
+                      <button className={styles.btnDanger} onClick={() => handleDelete(p.id, p.name)} disabled={busyId === p.id} title="Delete">
                         <Trash2 size={14} />
                       </button>
                     </div>

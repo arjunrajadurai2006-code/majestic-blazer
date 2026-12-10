@@ -241,7 +241,10 @@ export const createSale = asyncHandler(async (req, res) => {
     const validatedItems = [];
     for (const item of normalizedItems) {
       const { rows: vRows } = await client.query(
-        `SELECT pv.*, p.name AS product_name, p.sale_price, p.is_purchasable, p.is_active
+        `SELECT pv.*, p.name AS product_name, p.slug AS product_slug,
+           p.color AS product_color, p.material AS product_material,
+           p.sale_price, p.is_purchasable, p.is_active,
+           (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS product_image_url
          FROM product_variants pv
          JOIN products p ON p.id = pv.product_id
          WHERE pv.id = $1 FOR UPDATE`,
@@ -274,8 +277,12 @@ export const createSale = asyncHandler(async (req, res) => {
         productId: variant.product_id,
         variantId: variant.id,
         productName: variant.product_name,
+        productSlug: variant.product_slug,
+        productImageUrl: variant.product_image_url || null,
         sku: variant.sku,
         size: variant.size,
+        color: variant.product_color || null,
+        material: variant.product_material || null,
         quantity: item.quantity,
         unitPrice,
       });
@@ -346,9 +353,24 @@ export const createSale = asyncHandler(async (req, res) => {
 
     for (const item of validatedItems) {
       await client.query(
-        `INSERT INTO order_items (order_id, product_id, variant_id, quantity, unit_price)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [order.id, item.productId, item.variantId, item.quantity, item.unitPrice]
+        `INSERT INTO order_items (
+           order_id, product_id, variant_id, quantity, unit_price,
+           product_name, product_slug, product_image_url, sku, size, color, material
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          order.id,
+          item.productId,
+          item.variantId,
+          item.quantity,
+          item.unitPrice,
+          item.productName,
+          item.productSlug,
+          item.productImageUrl,
+          item.sku,
+          item.size,
+          item.color,
+          item.material,
+        ]
       );
     }
 
@@ -474,15 +496,15 @@ export const listSales = asyncHandler(async (req, res) => {
        pay.id AS payment_id, pay.provider, pay.provider_payment_id, pay.provider_signature, pay.status AS payment_status,
        inv.id AS invoice_id, inv.invoice_number,
        (SELECT COALESCE(json_agg(json_build_object(
-         'productName', p.name,
-         'size', pv.size,
-         'sku', pv.sku,
+         'productName', COALESCE(oi.product_name, p.name, 'Deleted Product'),
+         'size', COALESCE(oi.size, pv.size),
+         'sku', COALESCE(oi.sku, pv.sku),
          'quantity', oi.quantity,
          'unitPrice', oi.unit_price
        ) ORDER BY oi.id), '[]'::json)
        FROM order_items oi
-       JOIN products p ON p.id = oi.product_id
-       JOIN product_variants pv ON pv.id = oi.variant_id
+       LEFT JOIN products p ON p.id = oi.product_id
+       LEFT JOIN product_variants pv ON pv.id = oi.variant_id
        WHERE oi.order_id = o.id) AS items
      FROM orders o
      JOIN users u ON u.id = o.user_id
