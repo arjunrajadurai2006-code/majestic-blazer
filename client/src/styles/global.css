@@ -65,13 +65,13 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 h1 {
-  font-size: clamp(2.75rem, 5.5vw, 4.75rem);
+  font-size: clamp(2rem, 5vw, 4.5rem);
   font-weight: 400;
   letter-spacing: 0.03em;
 }
 
 h2 {
-  font-size: clamp(2rem, 3.5vw, 3rem);
+  font-size: clamp(1.55rem, 3.2vw, 2.85rem);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -191,17 +191,17 @@ select {
   box-sizing: border-box;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .container,
   .container-wide {
-    padding-inline: 16px;
+    padding-inline: 20px;
   }
 }
 
 @media (max-width: 360px) {
   .container,
   .container-wide {
-    padding-inline: 12px;
+    padding-inline: 16px;
   }
 }
 

@@ -5,6 +5,7 @@ import ProductCard from '../components/common/ProductCard';
 import QuickViewModal from '../components/common/QuickViewModal';
 import Button from '../components/common/Button';
 import { api } from '../services/api';
+import { fetchBrandTagline, getCachedBrandTagline } from '../services/brandSettings';
 import { BUSINESS } from '../components/layout/Footer';
 import { getResponsiveWebpSrcSet } from '../utils/responsiveImage';
 import { useDocumentSeo } from '../utils/seo';
@@ -90,6 +91,7 @@ export default function Home() {
 
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [formalwearProducts, setFormalwearProducts] = useState([]);
+  const [brandTagline, setBrandTagline] = useState(() => getCachedBrandTagline());
   const [loading, setLoading] = useState(true);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const handleQuickView = useCallback((prod) => setQuickViewProduct(prod), []);
@@ -97,12 +99,14 @@ export default function Home() {
   useEffect(() => {
     async function loadCatalog() {
       try {
-        const [featRes, formalRes] = await Promise.all([
+        const [featRes, formalRes, tagline] = await Promise.all([
           api.get('/products?featured=true&limit=4'),
           api.get('/products?category=tuxedos-black-tie&limit=4'),
+          fetchBrandTagline(),
         ]);
         setFeaturedProducts(featRes.data || []);
         setFormalwearProducts(formalRes.data || []);
+        if (tagline) setBrandTagline(tagline);
       } catch (err) {
         console.error('Failed to load home products', err);
       } finally {
@@ -112,34 +116,46 @@ export default function Home() {
     loadCatalog();
   }, []);
 
+  const taglineWords = brandTagline.trim().split(/\s+/).filter(Boolean);
+  const taglineLead = taglineWords.length > 1 ? taglineWords.slice(0, -1).join(' ') : '';
+  const taglineAccent = taglineWords.length > 1 ? taglineWords[taglineWords.length - 1] : brandTagline;
+
   return (
     <div className={styles.home}>
       {/* 1. Hero Section */}
       <section className={styles.hero}>
         <div className={styles.heroBackdrop} />
-        <div className={`container ${styles.heroContent}`}>
-          <div className={styles.heroEyebrow}>
-            <span className={styles.silverDot} />
-            <span>HAUTE COUTURE MENSWEAR • COIMBATORE</span>
-          </div>
+        <div className="container">
+          <div className={styles.heroContent}>
+            <div className={styles.heroEyebrow}>
+              <span className={styles.silverDot} />
+              <span>HAUTE COUTURE MENSWEAR • COIMBATORE</span>
+            </div>
 
-          <h1 className={styles.heroTitle}>
-            STYLE THAT <span className={styles.silverItalic}>SPEAKS.</span>
-          </h1>
+            <h1 className={styles.heroTitle}>
+              {taglineLead ? (
+                <>
+                  {taglineLead} <span className={styles.silverItalic}>{taglineAccent}</span>
+                </>
+              ) : (
+                taglineAccent
+              )}
+            </h1>
 
-          <p className={styles.heroSubtitle}>
-            Command every room you walk into. Invest in a master-tailored blazer to own for life,
-            handcrafted with superfine wool, silk, and plush Italian velvet.
-          </p>
+            <p className={styles.heroSubtitle}>
+              Command every room you walk into. Invest in a master-tailored blazer to own for life,
+              handcrafted with superfine wool, silk, and plush Italian velvet.
+            </p>
 
-          <div className={styles.heroCtas}>
-            <Button to="/shop" className={styles.primaryBtn}>
-              <span>Shop Collection</span>
-              <ArrowRight size={18} />
-            </Button>
-            <Button to="/shop?category=tuxedos-black-tie" variant="outline" className={styles.secondaryBtn}>
-              <span>Evening & Tuxedos</span>
-            </Button>
+            <div className={styles.heroCtas}>
+              <Button to="/shop" className={styles.primaryBtn}>
+                <span>Shop Collection</span>
+                <ArrowRight size={18} />
+              </Button>
+              <Button to="/shop?category=tuxedos-black-tie" variant="outline" className={styles.secondaryBtn}>
+                <span>Evening & Tuxedos</span>
+              </Button>
+            </div>
           </div>
         </div>
       </section>

@@ -452,30 +452,55 @@ export default function OrderDetails() {
             {order.items?.map((item) => {
               const itemTotal = Number(item.unitPrice) * item.quantity;
               const imageSrc = item.imageUrl || DEFAULT_IMAGE;
+              const hasActiveLink = !item.productDeleted && Boolean(item.productSlug);
 
               return (
                 <article key={item.id} className={styles.itemCard}>
-                  <Link to={`/products/${item.productSlug}`} className={styles.itemImageLink}>
-                    <img
-                      src={imageSrc}
-                      alt={item.productName}
-                      className={styles.itemImage}
-                      loading="lazy"
-                      decoding="async"
-                      width="90"
-                      height="110"
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = DEFAULT_IMAGE;
-                      }}
-                    />
-                  </Link>
+                  {hasActiveLink ? (
+                    <Link to={`/products/${item.productSlug}`} className={styles.itemImageLink}>
+                      <img
+                        src={imageSrc}
+                        alt={item.productName}
+                        className={styles.itemImage}
+                        loading="lazy"
+                        decoding="async"
+                        width="90"
+                        height="110"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_IMAGE;
+                        }}
+                      />
+                    </Link>
+                  ) : (
+                    <div className={styles.itemImageLink}>
+                      <img
+                        src={imageSrc}
+                        alt={item.productName}
+                        className={styles.itemImage}
+                        loading="lazy"
+                        decoding="async"
+                        width="90"
+                        height="110"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_IMAGE;
+                        }}
+                      />
+                    </div>
+                  )}
 
                   <div className={styles.itemDetails}>
                     <div className={styles.itemTitleRow}>
-                      <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
-                        {item.productName}
-                      </Link>
+                      {hasActiveLink ? (
+                        <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
+                          {item.productName}
+                        </Link>
+                      ) : (
+                        <span className={styles.itemName}>
+                          {item.productName}
+                        </span>
+                      )}
                       <span className={styles.itemTotalAmount}>
                         ₹{itemTotal.toLocaleString('en-IN')}
                       </span>
@@ -529,7 +554,7 @@ export default function OrderDetails() {
                 <div className={styles.methodTag}>Flagship Boutique Collection</div>
                 <strong className={styles.boutiqueTitle}>Majestic Blazer Flagship Atelier</strong>
                 <p className={styles.boutiqueAddress}>
-                  First Floor, Shop No. 99/6, Sathy Rd, Opp. to Saravana Bhavan Hotel<br />
+                  First Floor, Shop No. 99/6, Sathy Rd, Opp. to Kumuran Hospital<br />
                   Kurumbapalayam, Coimbatore, Tamil Nadu - 641107<br />
                   Phone: +91 8903238882
                 </p>

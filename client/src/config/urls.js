@@ -9,9 +9,13 @@
  *   4. Production default domain (https://majestic-blazer-miup.vercel.app)
  */
 export const ADMIN_APP_URL = (() => {
+  const envUrl = (import.meta.env.VITE_ADMIN_APP_URL || import.meta.env.VITE_ADMIN_URL || '').trim();
+  if (envUrl) {
+    return envUrl.replace(/\/+$/, '');
+  }
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
-    if (host === 'majesticblazer.com' || host === 'www.majesticblazer.com' || host.includes('vercel.app')) {
+    if (host === 'majesticblazer.com' || host === 'www.majesticblazer.com' || host === 'majesticblazer.in' || host === 'www.majesticblazer.in') {
       return `${window.location.origin}/admin`;
     }
     // When testing local unified router (e.g. localhost:8787), route admin under /admin

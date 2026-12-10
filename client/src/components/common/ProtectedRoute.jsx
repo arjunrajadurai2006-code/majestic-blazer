@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 export default function ProtectedRoute() {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return null;
-  return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (loading) return <div style={{ minHeight: '72vh' }} aria-busy="true" />;
+  const returnTo = `${location.pathname}${location.search || ''}`;
+  return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: returnTo }} />;
 }

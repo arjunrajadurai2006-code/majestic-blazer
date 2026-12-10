@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { CreditCard, RotateCcw, CheckCircle, AlertCircle, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
+import Pagination from '../components/Pagination';
 import styles from '../styles/adminShared.module.css';
 
 export default function Payments() {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -14,12 +18,15 @@ export default function Payments() {
   const [refundAmount, setRefundAmount] = useState('');
   const [submittingRefund, setSubmittingRefund] = useState(false);
 
-  const loadPayments = async () => {
+  const loadPayments = async (targetPage = page) => {
     try {
       setLoading(true);
       setError('');
-      const res = await api.get('/payments/all');
+      const res = await api.get(`/payments/all?page=${targetPage}&limit=20`);
       setPayments(res.data || []);
+      const totalCount = res.meta?.total || 0;
+      setTotal(totalCount);
+      setTotalPages(res.meta?.totalPages || Math.max(1, Math.ceil(totalCount / 20)));
     } catch (err) {
       setError(err.message || 'Failed to load transaction ledger');
     } finally {
@@ -28,8 +35,8 @@ export default function Payments() {
   };
 
   useEffect(() => {
-    loadPayments();
-  }, []);
+    loadPayments(page);
+  }, [page]);
 
   const openRefundModal = (payment) => {
     setRefundPayment(payment);
@@ -101,7 +108,7 @@ export default function Payments() {
           <p className={styles.subtitle}>Verified Razorpay gateway captures, patron payments, and settlements</p>
         </div>
         <div className={styles.headerActions}>
-          <button className={styles.btnSecondary} onClick={loadPayments}>
+          <button className={styles.btnSecondary} onClick={() => loadPayments(page)}>
             <RefreshCw size={14} /> Refresh Transactions
           </button>
         </div>
@@ -148,7 +155,9 @@ export default function Payments() {
                   </td>
                   <td>
                     <span style={{ textTransform: 'uppercase', fontSize: '0.8rem', color: '#b99a58' }}>
-                      {p.provider}
+                      {p.provider_signature?.startsWith('pos_')
+                        ? `POS (${p.provider_signature.replace('pos_', '').replace('_', ' ')})`
+                        : p.provider}
                     </span>
                   </td>
                   <td>
@@ -215,6 +224,15 @@ export default function Payments() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        limit={20}
+        loading={loading}
+        onPageChange={(nextPage) => setPage(nextPage)}
+      />
 
       {/* Refund Modal */}
       {refundPayment && (

@@ -28,7 +28,10 @@ export const create = async (userId, {
     for (const item of items) {
       // 1. Lock variant row to serialize concurrent checks
       const { rows: variantRows } = await client.query(
-        `SELECT pv.*, p.name AS product_name, p.sale_price, p.is_purchasable, p.is_active
+        `SELECT pv.*, p.name AS product_name, p.slug AS product_slug,
+           p.color AS product_color, p.material AS product_material,
+           p.sale_price, p.is_purchasable, p.is_active,
+           (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS product_image_url
          FROM product_variants pv
          JOIN products p ON p.id = pv.product_id
          WHERE pv.id = $1 FOR UPDATE`,
@@ -66,7 +69,12 @@ export const create = async (userId, {
         productId: variant.product_id,
         variantId: variant.id,
         productName: variant.product_name,
+        productSlug: variant.product_slug,
+        productImageUrl: variant.product_image_url || null,
+        sku: variant.sku,
         size: variant.size,
+        color: variant.product_color || null,
+        material: variant.product_material || null,
         quantity: item.quantity,
         unitPrice,
       });
@@ -103,9 +111,24 @@ export const create = async (userId, {
 
     for (const item of validatedItems) {
       await client.query(
-        `INSERT INTO order_items (order_id, product_id, variant_id, quantity, unit_price)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [order.id, item.productId, item.variantId, item.quantity, item.unitPrice]
+        `INSERT INTO order_items (
+           order_id, product_id, variant_id, quantity, unit_price,
+           product_name, product_slug, product_image_url, sku, size, color, material
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+        [
+          order.id,
+          item.productId,
+          item.variantId,
+          item.quantity,
+          item.unitPrice,
+          item.productName,
+          item.productSlug,
+          item.productImageUrl,
+          item.sku,
+          item.size,
+          item.color,
+          item.material,
+        ]
       );
     }
 
@@ -155,16 +178,22 @@ export const listMine = async (userId) => {
        (SELECT json_agg(json_build_object(
          'id', oi.id,
          'productId', oi.product_id,
-         'productName', p.name,
-         'productSlug', p.slug,
-         'imageUrl', (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC LIMIT 1),
+         'productName', COALESCE(oi.product_name, p.name, 'Deleted Product'),
+         'productSlug', COALESCE(p.slug, oi.product_slug),
+         'productDeleted', (oi.product_id IS NULL OR p.id IS NULL),
+         'imageUrl', COALESCE(
+           oi.product_image_url,
+           (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
+         ),
          'variantId', oi.variant_id,
-         'size', pv.size,
-         'sku', pv.sku,
+         'size', COALESCE(oi.size, pv.size),
+         'sku', COALESCE(oi.sku, pv.sku),
+         'color', COALESCE(oi.color, p.color),
+         'material', COALESCE(oi.material, p.material),
          'quantity', oi.quantity,
          'unitPrice', oi.unit_price
        )) FROM order_items oi
-       JOIN products p ON p.id = oi.product_id
+       LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN product_variants pv ON pv.id = oi.variant_id
        WHERE oi.order_id = o.id) AS items,
        (SELECT i.invoice_number FROM invoices i WHERE i.order_id = o.id LIMIT 1) AS invoice_number
@@ -191,16 +220,22 @@ export const getById = async (id, userId = null) => {
        (SELECT json_agg(json_build_object(
          'id', oi.id,
          'productId', oi.product_id,
-         'productName', p.name,
-         'productSlug', p.slug,
-         'imageUrl', (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1),
+         'productName', COALESCE(oi.product_name, p.name, 'Deleted Product'),
+         'productSlug', COALESCE(p.slug, oi.product_slug),
+         'productDeleted', (oi.product_id IS NULL OR p.id IS NULL),
+         'imageUrl', COALESCE(
+           oi.product_image_url,
+           (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
+         ),
          'variantId', oi.variant_id,
-         'size', pv.size,
-         'sku', pv.sku,
+         'size', COALESCE(oi.size, pv.size),
+         'sku', COALESCE(oi.sku, pv.sku),
+         'color', COALESCE(oi.color, p.color),
+         'material', COALESCE(oi.material, p.material),
          'quantity', oi.quantity,
          'unitPrice', oi.unit_price
        )) FROM order_items oi
-       JOIN products p ON p.id = oi.product_id
+       LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN product_variants pv ON pv.id = oi.variant_id
        WHERE oi.order_id = o.id) AS items,
        (SELECT json_build_object(
@@ -246,8 +281,10 @@ export const listAll = async ({ status, search, page = 1, limit = 20 }) => {
   );
   const total = Number(countRes.rows[0]?.total || 0);
 
-  const offset = (Number(page) - 1) * Number(limit);
-  const queryParams = [...params, Number(limit), offset];
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  const offset = (safePage - 1) * safeLimit;
+  const queryParams = [...params, safeLimit, offset];
 
   const { rows: items } = await pool.query(
     `SELECT o.*, u.full_name AS customer_name, u.email AS customer_email,
@@ -256,7 +293,7 @@ export const listAll = async ({ status, search, page = 1, limit = 20 }) => {
      FROM orders o
      JOIN users u ON u.id = o.user_id
      ${whereSql}
-     ORDER BY o.created_at DESC
+     ORDER BY o.created_at DESC, o.id DESC
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     queryParams
   );

@@ -67,6 +67,9 @@ export const createRazorpayOrder = async ({
   }
 
   const amountInPaise = Math.round(payableAmount * 100);
+  if (amountInPaise < 100) {
+    throw new AppError('Minimum payable amount is 100 paise (INR 1.00)', 400);
+  }
 
   // Check if an existing paid payment already exists for this order
   if (orderId) {
@@ -160,6 +163,7 @@ export const createRazorpayOrder = async ({
 
   return {
     ...razorpayOrder,
+    order_id: razorpayOrder.id,
     paymentRecordId: paymentRows[0]?.id,
     key: env.razorpay.keyId || 'rzp_test_mock_key',
     keyId: env.razorpay.keyId || 'rzp_test_mock_key',
@@ -483,7 +487,9 @@ export const recordPayment = async ({
 };
 
 export const listAll = async ({ page = 1, limit = 20 }) => {
-  const offset = (Number(page) - 1) * Number(limit);
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  const offset = (safePage - 1) * safeLimit;
   const countRes = await pool.query('SELECT COUNT(*) AS total FROM payments');
   const total = Number(countRes.rows[0]?.total || 0);
 
@@ -493,9 +499,9 @@ export const listAll = async ({ page = 1, limit = 20 }) => {
      FROM payments p
      LEFT JOIN users u ON u.id = p.user_id
      LEFT JOIN orders o ON o.id = p.order_id
-     ORDER BY p.created_at DESC
+     ORDER BY p.created_at DESC, p.id DESC
      LIMIT $1 OFFSET $2`,
-    [limit, offset]
+    [safeLimit, offset]
   );
   return { items, total };
 };

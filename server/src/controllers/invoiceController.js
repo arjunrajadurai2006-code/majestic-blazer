@@ -5,28 +5,48 @@ import { generateThermalReceiptPdf } from '../utils/thermalReceiptPdf.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
 
+function resolvePaymentMethodLabel(payment) {
+  const sig = payment?.provider_signature || '';
+  if (sig === 'pos_cash') return 'Cash';
+  if (sig === 'pos_upi') return 'UPI';
+  if (sig === 'pos_card') return 'Card';
+  if (sig === 'pos_bank_transfer') return 'Bank Transfer';
+  if (payment?.provider === 'cod') return 'Cash on Delivery';
+  if (payment?.provider === 'razorpay') return 'Razorpay';
+  return payment?.provider || 'N/A';
+}
+
+function setNoCacheHeaders(res) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+}
+
+async function findInvoiceByIdentifier(id, lookupType = null) {
+  const raw = String(id || '').trim();
+  const isNumeric = /^\d+$/.test(raw);
+  let sql;
+  if (lookupType === 'invoice') {
+    sql = isNumeric
+      ? `SELECT i.*, o.user_id, o.order_number FROM invoices i LEFT JOIN orders o ON o.id = i.order_id WHERE i.id = $1 LIMIT 1`
+      : `SELECT i.*, o.user_id, o.order_number FROM invoices i LEFT JOIN orders o ON o.id = i.order_id WHERE i.invoice_number = $1 LIMIT 1`;
+  } else if (lookupType === 'order') {
+    sql = isNumeric
+      ? `SELECT i.*, o.user_id, o.order_number FROM invoices i LEFT JOIN orders o ON o.id = i.order_id WHERE i.order_id = $1 ORDER BY i.id DESC LIMIT 1`
+      : `SELECT i.*, o.user_id, o.order_number FROM invoices i LEFT JOIN orders o ON o.id = i.order_id WHERE o.order_number = $1 ORDER BY i.id DESC LIMIT 1`;
+  } else {
+    sql = isNumeric
+      ? `SELECT i.*, o.user_id, o.order_number FROM invoices i LEFT JOIN orders o ON o.id = i.order_id WHERE i.id = $1 OR i.order_id = $1 ORDER BY (CASE WHEN i.id = $1 THEN 0 ELSE 1 END), i.id DESC LIMIT 1`
+      : `SELECT i.*, o.user_id, o.order_number FROM invoices i LEFT JOIN orders o ON o.id = i.order_id WHERE i.invoice_number = $1 OR o.order_number = $1 ORDER BY (CASE WHEN i.invoice_number = $1 THEN 0 ELSE 1 END), i.id DESC LIMIT 1`;
+  }
+  const { rows } = await pool.query(sql, [isNumeric ? Number(raw) : raw]);
+  return rows[0] || null;
+}
+
 export const getByNumberOrId = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const isNumeric = /^\d+$/.test(id);
-  const sql = isNumeric
-    ? `SELECT i.*, 
-              o.user_id,
-              o.order_number
-       FROM invoices i
-       LEFT JOIN orders o ON o.id = i.order_id
-       WHERE i.id = $1 OR i.order_id = $1
-       ORDER BY (CASE WHEN i.id = $1 THEN 0 ELSE 1 END), i.id DESC 
-       LIMIT 1`
-    : `SELECT i.*, 
-              o.user_id,
-              o.order_number
-       FROM invoices i
-       LEFT JOIN orders o ON o.id = i.order_id
-       WHERE i.invoice_number = $1 OR o.order_number = $1
-       ORDER BY (CASE WHEN i.invoice_number = $1 THEN 0 ELSE 1 END), i.id DESC 
-       LIMIT 1`;
-  const { rows } = await pool.query(sql, [id]);
-  const invoice = rows[0];
+  const lookupType = req.query.type === 'invoice' || req.query.type === 'order' ? req.query.type : null;
+  const invoice = await findInvoiceByIdentifier(id, lookupType);
   if (!invoice) throw new AppError('Invoice not found', 404);
 
   const isOwner = Number(invoice.user_id) === Number(req.user?.id);
@@ -35,31 +55,14 @@ export const getByNumberOrId = asyncHandler(async (req, res) => {
     throw new AppError('You do not have permission to access this invoice', 403);
   }
 
+  setNoCacheHeaders(res);
   res.json({ success: true, data: invoice });
 });
 
 export const downloadPdf = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const isNumeric = /^\d+$/.test(id);
-  const sql = isNumeric
-    ? `SELECT i.*, 
-              o.user_id,
-              o.order_number
-       FROM invoices i
-       LEFT JOIN orders o ON o.id = i.order_id
-       WHERE i.id = $1 OR i.order_id = $1
-       ORDER BY (CASE WHEN i.id = $1 THEN 0 ELSE 1 END), i.id DESC 
-       LIMIT 1`
-    : `SELECT i.*, 
-              o.user_id,
-              o.order_number
-       FROM invoices i
-       LEFT JOIN orders o ON o.id = i.order_id
-       WHERE i.invoice_number = $1 OR o.order_number = $1
-       ORDER BY (CASE WHEN i.invoice_number = $1 THEN 0 ELSE 1 END), i.id DESC 
-       LIMIT 1`;
-  const { rows } = await pool.query(sql, [id]);
-  const invoice = rows[0];
+  const lookupType = req.query.type === 'invoice' || req.query.type === 'order' ? req.query.type : null;
+  const invoice = await findInvoiceByIdentifier(id, lookupType);
   if (!invoice) throw new AppError('Invoice not found', 404);
 
   const isOwner = Number(invoice.user_id) === Number(req.user?.id);
@@ -76,6 +79,20 @@ export const downloadPdf = asyncHandler(async (req, res) => {
     if (!isAdmin && Number(order.user_id) !== Number(req.user.id)) {
       throw new AppError('You do not have permission to access this invoice', 403);
     }
+    const { rows: invPayRows } = await pool.query(
+      'SELECT * FROM payments WHERE order_id = $1 ORDER BY id DESC LIMIT 1',
+      [order.id]
+    );
+    const latestPay = invPayRows[0] || null;
+    const resolvedPayStatus =
+      order.status === 'cancelled'
+        ? 'cancelled'
+        : latestPay?.status === 'paid'
+          ? 'paid'
+          : latestPay?.status === 'created'
+            ? 'pending'
+            : 'paid';
+
     invoicePayload = {
       invoiceNumber: invoice.invoice_number,
       issuedAt: invoice.issued_at,
@@ -102,7 +119,8 @@ export const downloadPdf = asyncHandler(async (req, res) => {
         total: order.total,
       },
       payment: {
-        status: order.status === 'cancelled' ? 'cancelled' : 'paid',
+        method: resolvePaymentMethodLabel(latestPay),
+        status: resolvedPayStatus,
       },
     };
   } else {
@@ -135,29 +153,58 @@ export const downloadPdf = asyncHandler(async (req, res) => {
   const pdfBuffer = await generateInvoicePdf(invoicePayload);
   const refNumber = invoicePayload?.orderOrBookingNumber || invoice.invoice_number;
   const filename = `Majestic-Blazer-Invoice-${refNumber}.pdf`;
+  setNoCacheHeaders(res);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
   res.send(pdfBuffer);
 });
 
 export const list = asyncHandler(async (req, res) => {
-  const { page = 1, limit = 20 } = req.query;
-  const offset = (Number(page) - 1) * Number(limit);
-  const countRes = await pool.query('SELECT COUNT(*) AS total FROM invoices');
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = String(req.query.search || '').trim();
+  const offset = (page - 1) * limit;
+
+  const params = [];
+  let whereSql = '';
+  if (search) {
+    params.push(`%${search}%`);
+    whereSql = 'WHERE (i.invoice_number ILIKE $1 OR o.order_number ILIKE $1 OR u.full_name ILIKE $1)';
+  }
+
+  const countRes = await pool.query(
+    `SELECT COUNT(*) AS total
+     FROM invoices i
+     LEFT JOIN orders o ON o.id = i.order_id
+     LEFT JOIN users u ON u.id = o.user_id
+     ${whereSql}`,
+    params
+  );
   const total = Number(countRes.rows[0]?.total || 0);
 
+  const queryParams = [...params, limit, offset];
   const { rows: items } = await pool.query(
     `SELECT i.*, o.order_number,
        u.full_name AS customer_name
      FROM invoices i
      LEFT JOIN orders o ON o.id = i.order_id
      LEFT JOIN users u ON u.id = o.user_id
-     ORDER BY i.issued_at DESC
-     LIMIT $1 OFFSET $2`,
-    [Number(limit), offset]
+     ${whereSql}
+     ORDER BY i.issued_at DESC, i.id DESC
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+    queryParams
   );
 
-  res.json({ success: true, data: items, meta: { total } });
+  res.json({
+    success: true,
+    data: items,
+    meta: {
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
 });
 
 /**
@@ -167,37 +214,49 @@ export const list = asyncHandler(async (req, res) => {
  * @param {string|number} id - Order ID, Order Number, Invoice ID, or Invoice Number
  * @returns {Promise<Object>}
  */
-export async function getThermalReceiptData(id) {
-  const isNumeric = /^\d+$/.test(String(id || '').trim());
+export async function getThermalReceiptData(id, lookupType = null) {
+  const raw = String(id || '').trim();
+  const isNumeric = /^\d+$/.test(raw);
   let orderId = null;
 
-  // 1. Prioritize direct Order lookup (since Admin Orders page passes order.id or order_number)
-  if (isNumeric) {
-    const { rows: ordRows } = await pool.query(
-      'SELECT id FROM orders WHERE id = $1 LIMIT 1',
-      [parseInt(id, 10)]
-    );
-    if (ordRows.length > 0) {
-      orderId = ordRows[0].id;
-    }
-  } else {
-    const { rows: ordRows } = await pool.query(
-      'SELECT id FROM orders WHERE order_number = $1 LIMIT 1',
-      [String(id).trim()]
-    );
-    if (ordRows.length > 0) {
-      orderId = ordRows[0].id;
-    }
-  }
-
-  // 2. If not found by direct order ID/number, check invoices table (for Invoice Archive lookups)
-  if (!orderId) {
+  if (lookupType === 'invoice') {
+    // Explicit Invoice lookup (used by Invoices Archive)
     const invoiceSql = isNumeric
-      ? 'SELECT order_id FROM invoices WHERE id = $1 OR order_id = $1 ORDER BY id DESC LIMIT 1'
-      : 'SELECT order_id FROM invoices WHERE invoice_number = $1 ORDER BY id DESC LIMIT 1';
-    const { rows: invRows } = await pool.query(invoiceSql, [id]);
+      ? 'SELECT order_id FROM invoices WHERE id = $1 LIMIT 1'
+      : 'SELECT order_id FROM invoices WHERE invoice_number = $1 LIMIT 1';
+    const { rows: invRows } = await pool.query(invoiceSql, [isNumeric ? parseInt(raw, 10) : raw]);
     if (invRows.length > 0 && invRows[0].order_id) {
       orderId = invRows[0].order_id;
+    }
+  } else {
+    // 1. Prioritize direct Order lookup (since Admin Orders page passes order.id or order_number)
+    if (isNumeric) {
+      const { rows: ordRows } = await pool.query(
+        'SELECT id FROM orders WHERE id = $1 LIMIT 1',
+        [parseInt(raw, 10)]
+      );
+      if (ordRows.length > 0) {
+        orderId = ordRows[0].id;
+      }
+    } else {
+      const { rows: ordRows } = await pool.query(
+        'SELECT id FROM orders WHERE order_number = $1 LIMIT 1',
+        [raw]
+      );
+      if (ordRows.length > 0) {
+        orderId = ordRows[0].id;
+      }
+    }
+
+    // 2. If not found by direct order ID/number and not forced to 'order', check invoices table
+    if (!orderId && lookupType !== 'order') {
+      const invoiceSql = isNumeric
+        ? 'SELECT order_id FROM invoices WHERE id = $1 OR order_id = $1 ORDER BY id DESC LIMIT 1'
+        : 'SELECT order_id FROM invoices WHERE invoice_number = $1 ORDER BY id DESC LIMIT 1';
+      const { rows: invRows } = await pool.query(invoiceSql, [isNumeric ? parseInt(raw, 10) : raw]);
+      if (invRows.length > 0 && invRows[0].order_id) {
+        orderId = invRows[0].order_id;
+      }
     }
   }
 
@@ -314,8 +373,8 @@ export async function getThermalReceiptData(id) {
       balanceAmount,
     },
     paymentInfo: {
-      provider: payments[0]?.provider || order.payment?.provider || 'N/A',
-      status: payments[0]?.status || order.payment?.status || 'pending',
+      provider: resolvePaymentMethodLabel(payments[0]) !== 'N/A' ? resolvePaymentMethodLabel(payments[0]) : (order.payment?.provider || 'N/A'),
+      status: payments[0]?.status === 'created' ? 'pending' : (payments[0]?.status || order.payment?.status || 'pending'),
     },
     terms: [
       '1. Goods once sold will not be taken back or exchanged.',
@@ -334,7 +393,9 @@ export async function getThermalReceiptData(id) {
  */
 export const getThermalData = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const receiptData = await getThermalReceiptData(id);
+  const lookupType = req.query.type === 'invoice' || req.query.type === 'order' ? req.query.type : null;
+  const receiptData = await getThermalReceiptData(id, lookupType);
+  setNoCacheHeaders(res);
   res.json({ success: true, data: receiptData });
 });
 
@@ -344,10 +405,12 @@ export const getThermalData = asyncHandler(async (req, res) => {
  */
 export const downloadThermalPdf = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const receiptData = await getThermalReceiptData(id);
+  const lookupType = req.query.type === 'invoice' || req.query.type === 'order' ? req.query.type : null;
+  const receiptData = await getThermalReceiptData(id, lookupType);
   const pdfBuffer = await generateThermalReceiptPdf(receiptData);
 
   const filename = `Majestic-Blazer-Thermal-${receiptData.invoice.invoiceNumber || id}.pdf`;
+  setNoCacheHeaders(res);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
   res.send(pdfBuffer);

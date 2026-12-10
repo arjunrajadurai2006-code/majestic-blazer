@@ -1,5 +1,6 @@
 .page {
-  padding: 48px 0 96px;
+  padding-top: 48px;
+  padding-bottom: 96px;
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
@@ -107,6 +108,30 @@
 .phoneLink:hover,
 .infoRow a:hover {
   color: var(--color-silver);
+}
+
+.coimbatoreNote {
+  background: var(--color-rich-black, #101010);
+  border: 1px solid var(--color-border, #303030);
+  border-radius: var(--radius-sm);
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.coimbatoreNote h3 {
+  font-size: 1.15rem;
+  color: var(--color-white, #FFFFFF);
+  margin: 0;
+  font-weight: 500;
+}
+
+.coimbatoreNote p {
+  color: var(--color-silver, #C0C0C0);
+  font-size: 0.92rem;
+  line-height: 1.65;
+  margin: 0;
 }
 
 .mapCard {
@@ -467,9 +492,23 @@
   }
 }
 
+@media (max-width: 640px) {
+  .coimbatoreNote {
+    align-items: center;
+    text-align: center;
+    padding: 22px 18px;
+  }
+
+  .infoCard h2,
+  .formCard h2 {
+    text-align: center;
+  }
+}
+
 @media (max-width: 480px) {
   .page {
-    padding: 32px 0 64px;
+    padding-top: 32px;
+    padding-bottom: 64px;
   }
 
   .header {

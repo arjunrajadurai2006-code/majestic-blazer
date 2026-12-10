@@ -30,9 +30,20 @@ export const getById = asyncHandler(async (req, res) => {
 });
 
 export const list = asyncHandler(async (req, res) => {
-  const { status, search, page, limit } = req.query;
+  const { status, search } = req.query;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const result = await Order.listAll({ status, search, page, limit });
-  res.json({ success: true, data: result.items, meta: { total: result.total, page: Number(page) || 1, limit: Number(limit) || 20 } });
+  res.json({
+    success: true,
+    data: result.items,
+    meta: {
+      total: result.total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(result.total / limit)),
+    },
+  });
 });
 
 export const updateStatus = asyncHandler(async (req, res) => {

@@ -5,6 +5,11 @@ import { AppError } from '../utils/AppError.js';
 export const list = asyncHandler(async (req, res) => {
   const includeInactive = req.query.all === 'true' || req.query.includeInactive === 'true';
   const categories = await Category.list({ includeInactive });
+  if (includeInactive || req.query.all === 'true' || req.headers.authorization) {
+    res.setHeader('Cache-Control', 'no-store');
+  } else {
+    res.setHeader('Cache-Control', 'public, max-age=120, stale-while-revalidate=600');
+  }
   res.json({ success: true, data: categories });
 });
 
@@ -25,8 +30,25 @@ export const update = asyncHandler(async (req, res) => {
   res.json({ success: true, data: category });
 });
 
+export const updateStatus = asyncHandler(async (req, res) => {
+  if (typeof req.body?.isActive !== 'boolean') {
+    throw new AppError('isActive boolean is required', 400);
+  }
+  const category = await Category.updateStatus(req.params.id, req.body.isActive);
+  if (!category) throw new AppError('Category not found', 404);
+  res.json({
+    success: true,
+    data: category,
+    message: category.is_active ? 'Category is now Active on store' : 'Category is now Hidden from store',
+  });
+});
+
 export const remove = asyncHandler(async (req, res) => {
-  const success = await Category.remove(req.params.id);
-  if (!success) throw new AppError('Category not found', 404);
-  res.json({ success: true, message: 'Category removed' });
+  const reassignToCategoryId = req.body?.reassignToCategoryId ?? req.query?.reassignToCategoryId ?? null;
+  const result = await Category.remove(req.params.id, { reassignToCategoryId });
+  if (!result) throw new AppError('Category not found', 404);
+  const msg = result.reassignedCount > 0
+    ? `Category deleted and ${result.reassignedCount} product(s) reassigned safely`
+    : 'Category removed';
+  res.json({ success: true, data: result, message: msg });
 });

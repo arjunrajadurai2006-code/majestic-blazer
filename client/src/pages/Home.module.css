@@ -36,7 +36,8 @@
   z-index: 2;
   max-width: 760px;
   width: 100%;
-  padding: 80px 0;
+  padding-top: 80px;
+  padding-bottom: 80px;
 }
 
 .heroEyebrow {
@@ -180,21 +181,36 @@
 }
 
 @media (max-width: 900px) {
-  .trustGrid {
-    flex-direction: column;
-    gap: 14px;
-    align-items: flex-start;
-    padding: 6px 12px;
+  .trustBar {
+    padding: 14px 0;
   }
 
-  .trustDivider {
+  .trustGrid {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 20px;
+    justify-content: flex-start;
+    padding: 0;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .trustGrid::-webkit-scrollbar {
     display: none;
   }
 
+  .trustDivider {
+    display: block;
+    height: 14px;
+  }
+
   .trustItem {
+    flex: 0 0 auto;
     justify-content: flex-start;
-    width: 100%;
-    white-space: normal;
+    width: auto;
+    white-space: nowrap;
+    font-size: 0.74rem;
+    gap: 8px;
   }
 }
 
@@ -852,6 +868,10 @@
     grid-template-columns: 1fr;
   }
 
+  .hero {
+    min-height: 62vh;
+  }
+
   .sectionTitleWrap {
     width: 100%;
   }
@@ -873,17 +893,31 @@
   }
 
   .heroContent {
-    padding: 48px 0 40px;
+    padding-top: 64px;
+    padding-bottom: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .heroEyebrow {
+    font-size: 0.66rem;
+    letter-spacing: 0.18em;
+    margin-bottom: 16px;
   }
 
   .heroTitle {
-    font-size: clamp(1.85rem, 7.5vw, 2.75rem);
+    font-size: clamp(2.1rem, 8.5vw, 2.75rem);
     word-break: break-word;
+    margin-bottom: 16px;
+    line-height: 1.08;
   }
 
   .heroSubtitle {
-    font-size: 0.95rem;
-    margin-bottom: 28px;
+    font-size: 0.92rem;
+    line-height: 1.7;
+    margin-bottom: 30px;
   }
 
   .heroCtas {
@@ -895,15 +929,20 @@
   .primaryBtn,
   .secondaryBtn {
     width: 100%;
+    flex: none;
+    padding: 14px 24px;
+    font-size: 0.76rem;
+    letter-spacing: 0.14em;
     justify-content: center;
     text-align: center;
     box-sizing: border-box;
+    white-space: nowrap;
   }
 
   .heroBadges {
     flex-direction: column;
     align-items: flex-start;
-    gap: 10px;
+    gap: 8px;
   }
 
   .section,
@@ -914,37 +953,186 @@
     padding: 48px 0;
   }
 
+  .sectionHeader {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    margin-bottom: 26px;
+    gap: 10px;
+  }
+
+  .sectionHeader h2 {
+    font-size: clamp(1.55rem, 5.5vw, 1.95rem);
+  }
+
+  .sectionLink {
+    justify-content: center;
+  }
+
+  .howHeader {
+    margin-bottom: 28px;
+  }
+
+  .howSubtitle {
+    font-size: 0.92rem;
+    margin-top: 10px;
+  }
+
+  /* Horizontal aligned snap-scroll sliders on mobile */
+  .productGrid,
+  .skeletonGrid,
+  .categoryGrid,
+  .stepsGrid,
+  .advantagesGrid,
+  .testimonialsGrid {
+    display: flex;
+    flex-direction: row;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    align-items: stretch;
+    gap: 14px;
+    padding-bottom: 8px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .productGrid::-webkit-scrollbar,
+  .skeletonGrid::-webkit-scrollbar,
+  .categoryGrid::-webkit-scrollbar,
+  .stepsGrid::-webkit-scrollbar,
+  .advantagesGrid::-webkit-scrollbar,
+  .testimonialsGrid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .productGrid > *,
+  .skeletonGrid > * {
+    flex: 0 0 100%;
+    min-width: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+
+  .skeletonCard {
+    min-height: 260px;
+  }
+
+  .categoryCard {
+    flex: 0 0 100%;
+    aspect-ratio: 4 / 3;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .categoryImage {
+    object-position: center 20%;
+  }
+
+  .categoryOverlay {
+    padding: 18px 16px;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+
+  .catLabel {
+    font-size: 0.65rem;
+    letter-spacing: 0.14em;
+  }
+
+  .categoryOverlay h3 {
+    font-size: 1.12rem;
+    line-height: 1.25;
+    margin: 0;
+  }
+
+  .catExplore {
+    font-size: 0.74rem;
+    margin-top: 2px;
+  }
+
   .distinction {
     padding: 44px 0;
   }
 
+  .distinctionGrid {
+    gap: 18px;
+  }
+
   .distinctionCard {
-    padding: 28px 20px;
+    padding: 28px 22px;
+  }
+
+  .distinctionMeta {
+    gap: 12px;
+    align-items: center;
+    text-align: center;
+  }
+
+  .distinctionMeta h2 {
+    font-size: 1.55rem;
+  }
+
+  .distinctionMeta p {
+    font-size: 0.9rem;
+    line-height: 1.65;
   }
 
   .distinctionBtn {
     width: 100%;
     justify-content: center;
+    margin-top: 6px;
   }
 
   .stepCard,
-  .advCard,
+  .advCard {
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding: 22px 18px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+  }
+
   .testCard {
-    padding: 24px 18px;
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding: 22px 18px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+  }
+
+  .boutiqueGrid {
+    gap: 22px;
   }
 
   .boutiqueImage {
-    height: 260px;
+    height: 210px;
     object-position: center 15%;
   }
 
+  .boutiqueInfo {
+    gap: 14px;
+    align-items: center;
+    text-align: center;
+  }
+
   .boutiqueInfo h2 {
-    font-size: clamp(1.75rem, 6vw, 2.2rem);
+    font-size: clamp(1.55rem, 5.5vw, 2rem);
+  }
+
+  .boutiqueInfo p {
+    font-size: 0.9rem;
+    line-height: 1.6;
   }
 
   .boutiqueAddress {
-    padding: 16px;
-    gap: 12px;
+    padding: 14px;
+    gap: 10px;
   }
 }
 
@@ -980,16 +1168,16 @@
   }
 
   .distinctionCard {
-    padding: 22px 14px;
+    padding: 18px 14px;
   }
 
   .heroTitle {
-    font-size: 1.75rem;
+    font-size: 1.7rem;
   }
 
   .stepCard,
   .advCard,
   .testCard {
-    padding: 20px 14px;
+    padding: 18px 14px;
   }
 }

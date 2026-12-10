@@ -1,12 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Search, UserCheck, UserX, Eye, ShoppingBag, Calendar, Mail, Phone } from 'lucide-react';
 import { api } from '../services/api';
+import Pagination from '../components/Pagination';
 import styles from '../styles/adminShared.module.css';
 
 export default function Customers() {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -14,15 +18,20 @@ export default function Customers() {
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
-  const loadCustomers = async () => {
+  const loadCustomers = async (targetPage = page) => {
     try {
       setLoading(true);
       setError('');
       const q = new URLSearchParams();
-      if (search) q.set('search', search);
+      if (search.trim()) q.set('search', search.trim());
+      q.set('page', String(targetPage));
+      q.set('limit', '20');
 
       const res = await api.get(`/customers?${q.toString()}`);
       setCustomers(res.data || []);
+      const totalCount = res.meta?.total || 0;
+      setTotal(totalCount);
+      setTotalPages(res.meta?.totalPages || Math.max(1, Math.ceil(totalCount / 20)));
     } catch (err) {
       setError(err.message || 'Failed to fetch customer directory');
     } finally {
@@ -31,12 +40,16 @@ export default function Customers() {
   };
 
   useEffect(() => {
-    loadCustomers();
-  }, []);
+    loadCustomers(page);
+  }, [page]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    loadCustomers();
+    if (page !== 1) {
+      setPage(1);
+    } else {
+      loadCustomers(1);
+    }
   };
 
   const openCustomerDetails = async (id) => {
@@ -173,6 +186,15 @@ export default function Customers() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        limit={20}
+        loading={loading}
+        onPageChange={(nextPage) => setPage(nextPage)}
+      />
 
       {/* Customer Dossier Modal */}
       {selectedCustomer && (

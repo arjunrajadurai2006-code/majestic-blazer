@@ -1,12 +1,28 @@
 import { pool } from '../config/db.js';
+import { AppError } from '../utils/AppError.js';
 
 const LIST_COLUMNS = `p.id, p.name, p.slug, p.description, p.color, p.material, p.fit,
   p.sale_price, p.original_price,
   p.is_purchasable, p.is_featured, p.is_active, p.created_at,
   c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
-  (SELECT url FROM product_images i WHERE i.product_id = p.id ORDER BY i.is_primary DESC, i.sort_order LIMIT 1) AS image_url,
-  (SELECT COALESCE(AVG(r.rating), 5.0) FROM reviews r WHERE r.product_id = p.id AND r.is_approved = true) AS avg_rating,
-  (SELECT COUNT(*) FROM reviews r WHERE r.product_id = p.id AND r.is_approved = true) AS reviews_count`;
+  img.url AS image_url,
+  COALESCE(rev.avg_rating, 5.0) AS avg_rating,
+  COALESCE(rev.reviews_count, 0) AS reviews_count`;
+
+const LIST_JOINS = `FROM products p
+  JOIN categories c ON c.id = p.category_id
+  LEFT JOIN LATERAL (
+    SELECT url FROM product_images i
+    WHERE i.product_id = p.id
+    ORDER BY i.is_primary DESC, i.sort_order
+    LIMIT 1
+  ) img ON true
+  LEFT JOIN (
+    SELECT product_id, AVG(rating) AS avg_rating, COUNT(*) AS reviews_count
+    FROM reviews
+    WHERE is_approved = true
+    GROUP BY product_id
+  ) rev ON rev.product_id = p.id`;
 
 export const list = async ({
   type,
@@ -79,21 +95,24 @@ export const list = async ({
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-  let orderBy = 'p.created_at DESC';
-  if (sort === 'price_asc') orderBy = 'p.sale_price ASC NULLS LAST';
-  else if (sort === 'price_desc') orderBy = 'p.sale_price DESC NULLS LAST';
-  else if (sort === 'rating') orderBy = 'avg_rating DESC, p.created_at DESC';
+  let orderBy = 'p.created_at DESC, p.id DESC';
+  if (sort === 'price_asc') orderBy = 'p.sale_price ASC NULLS LAST, p.id ASC';
+  else if (sort === 'price_desc') orderBy = 'p.sale_price DESC NULLS LAST, p.id DESC';
+  else if (sort === 'rating') orderBy = 'avg_rating DESC, p.created_at DESC, p.id DESC';
 
   const countSql = `SELECT COUNT(*) AS total FROM products p JOIN categories c ON c.id = p.category_id ${whereSql}`;
-  const { rows: countRows } = await pool.query(countSql, whereParams);
-  const total = Number(countRows[0]?.total || 0);
-
-  const offset = (Number(page) - 1) * Number(limit);
-  const queryParams = [...whereParams, Number(limit), offset];
-  const itemsSql = `SELECT ${LIST_COLUMNS} FROM products p JOIN categories c ON c.id = p.category_id
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.max(1, Number(limit) || 12);
+  const offset = (safePage - 1) * safeLimit;
+  const queryParams = [...whereParams, safeLimit, offset];
+  const itemsSql = `SELECT ${LIST_COLUMNS} ${LIST_JOINS}
      ${whereSql} ORDER BY ${orderBy} LIMIT $${whereParams.length + 1} OFFSET $${whereParams.length + 2}`;
 
-  const { rows: items } = await pool.query(itemsSql, queryParams);
+  const [{ rows: countRows }, { rows: items }] = await Promise.all([
+    pool.query(countSql, whereParams),
+    pool.query(itemsSql, queryParams),
+  ]);
+  const total = Number(countRows[0]?.total || 0);
   return { items, total };
 };
 
@@ -108,33 +127,33 @@ export const findBySlug = async (slug) => {
   const product = rows[0];
   if (!product) return null;
 
-  const { rows: images } = await pool.query(
-    'SELECT id, url, alt_text, is_primary, sort_order FROM product_images WHERE product_id = $1 ORDER BY is_primary DESC, sort_order',
-    [product.id]
-  );
-
-  const { rows: variants } = await pool.query(
-    `SELECT pv.id, pv.sku, pv.size,
-       GREATEST(0, pv.stock_quantity - COALESCE((
-         SELECT SUM(ir.quantity)
-         FROM inventory_reservations ir
-         WHERE ir.variant_id = pv.id
-           AND ir.status = 'active'
-           AND ir.expires_at > NOW()
-       ), 0)) AS stock_quantity
-     FROM product_variants pv
-     WHERE pv.product_id = $1
-     ORDER BY pv.id`,
-    [product.id]
-  );
-
-  const { rows: reviews } = await pool.query(
-    `SELECT r.id, r.rating, r.title, r.comment, r.created_at, u.full_name AS user_name
-     FROM reviews r JOIN users u ON u.id = r.user_id
-     WHERE r.product_id = $1 AND r.is_approved = true
-     ORDER BY r.created_at DESC LIMIT 10`,
-    [product.id]
-  );
+  const [{ rows: images }, { rows: variants }, { rows: reviews }] = await Promise.all([
+    pool.query(
+      'SELECT id, url, alt_text, is_primary, sort_order FROM product_images WHERE product_id = $1 ORDER BY is_primary DESC, sort_order',
+      [product.id]
+    ),
+    pool.query(
+      `SELECT pv.id, pv.sku, pv.size,
+         GREATEST(0, pv.stock_quantity - COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0)) AS stock_quantity
+       FROM product_variants pv
+       WHERE pv.product_id = $1
+       ORDER BY pv.id`,
+      [product.id]
+    ),
+    pool.query(
+      `SELECT r.id, r.rating, r.title, r.comment, r.created_at, u.full_name AS user_name
+       FROM reviews r JOIN users u ON u.id = r.user_id
+       WHERE r.product_id = $1 AND r.is_approved = true
+       ORDER BY r.created_at DESC LIMIT 10`,
+      [product.id]
+    ),
+  ]);
 
   return { ...product, images, variants, reviews };
 };
@@ -148,33 +167,53 @@ export const findById = async (id) => {
   const product = rows[0];
   if (!product) return null;
 
-  const { rows: images } = await pool.query(
-    'SELECT id, url, alt_text, is_primary, sort_order FROM product_images WHERE product_id = $1 ORDER BY is_primary DESC, sort_order',
-    [product.id]
-  );
-
-  const { rows: variants } = await pool.query(
-    `SELECT pv.id, pv.sku, pv.size,
-       GREATEST(0, pv.stock_quantity - COALESCE((
-         SELECT SUM(ir.quantity)
-         FROM inventory_reservations ir
-         WHERE ir.variant_id = pv.id
-           AND ir.status = 'active'
-           AND ir.expires_at > NOW()
-       ), 0)) AS stock_quantity
-     FROM product_variants pv
-     WHERE pv.product_id = $1
-     ORDER BY pv.id`,
-    [product.id]
-  );
+  const [{ rows: images }, { rows: variants }] = await Promise.all([
+    pool.query(
+      'SELECT id, url, alt_text, is_primary, sort_order FROM product_images WHERE product_id = $1 ORDER BY is_primary DESC, sort_order',
+      [product.id]
+    ),
+    pool.query(
+      `SELECT pv.id, pv.sku, pv.size,
+         GREATEST(0, pv.stock_quantity - COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0)) AS stock_quantity
+       FROM product_variants pv
+       WHERE pv.product_id = $1
+       ORDER BY pv.id`,
+      [product.id]
+    ),
+  ]);
 
   return { ...product, images, variants };
 };
+
+function mapProductDbError(err) {
+  if (err?.code === '23505') {
+    const detail = `${err.constraint || ''} ${err.detail || ''}`.toLowerCase();
+    if (detail.includes('slug')) {
+      return new AppError('A product with this slug already exists. Please choose a unique slug.', 409);
+    }
+    if (detail.includes('sku')) {
+      return new AppError('A variant with this SKU already exists. Please use unique SKU codes.', 409);
+    }
+    return new AppError('A product or variant with these details already exists.', 409);
+  }
+  return err;
+}
 
 export const create = async (p) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const { rows: catRows } = await client.query('SELECT id FROM categories WHERE id = $1 LIMIT 1', [p.categoryId]);
+    if (!catRows.length) {
+      throw new AppError('Selected category does not exist', 400);
+    }
+
     const { rows } = await client.query(
       `INSERT INTO products (
         category_id, name, slug, description, color, material, fit, care_instructions,
@@ -224,7 +263,7 @@ export const create = async (p) => {
     return productId;
   } catch (err) {
     await client.query('ROLLBACK');
-    throw err;
+    throw mapProductDbError(err);
   } finally {
     client.release();
   }
@@ -234,6 +273,11 @@ export const update = async (id, p) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const { rows: catRows } = await client.query('SELECT id FROM categories WHERE id = $1 LIMIT 1', [p.categoryId]);
+    if (!catRows.length) {
+      throw new AppError('Selected category does not exist', 400);
+    }
+
     const { rows } = await client.query(
       `UPDATE products SET
         category_id = $1, name = $2, slug = $3, description = $4, color = $5, material = $6,
@@ -288,20 +332,72 @@ export const update = async (id, p) => {
     return rows[0] ? rows[0].id : null;
   } catch (err) {
     await client.query('ROLLBACK');
+    throw mapProductDbError(err);
+  } finally {
+    client.release();
+  }
+};
+
+export const updateStatus = async (id, isActive) => {
+  const { rows } = await pool.query(
+    `UPDATE products
+     SET is_active = $1, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $2
+     RETURNING id`,
+    [Boolean(isActive), id]
+  );
+  return rows[0] ? rows[0].id : null;
+};
+
+export const remove = async (id) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const { rows: existing } = await client.query(
+      'SELECT id, name, slug, color, material FROM products WHERE id = $1 FOR UPDATE',
+      [id]
+    );
+    if (!existing.length) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const prod = existing[0];
+
+    // Ensure all historical order_items referencing this product have complete snapshots before deletion
+    await client.query(
+      `UPDATE order_items oi
+       SET
+         product_name = COALESCE(oi.product_name, $2),
+         product_slug = COALESCE(oi.product_slug, $3),
+         product_image_url = COALESCE(
+           oi.product_image_url,
+           (SELECT url FROM product_images img WHERE img.product_id = $1 ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
+         ),
+         sku = COALESCE(oi.sku, (SELECT pv.sku FROM product_variants pv WHERE pv.id = oi.variant_id)),
+         size = COALESCE(oi.size, (SELECT pv.size FROM product_variants pv WHERE pv.id = oi.variant_id)),
+         color = COALESCE(oi.color, $4),
+         material = COALESCE(oi.material, $5),
+         product_id = NULL,
+         variant_id = NULL
+       WHERE oi.product_id = $1`,
+      [id, prod.name, prod.slug, prod.color, prod.material]
+    );
+
+    const { rowCount } = await client.query('DELETE FROM products WHERE id = $1', [id]);
+    await client.query('COMMIT');
+    return rowCount > 0 ? { removed: true, archived: false } : null;
+  } catch (err) {
+    await client.query('ROLLBACK');
     throw err;
   } finally {
     client.release();
   }
 };
 
-export const remove = async (id) => {
-  const { rowCount } = await pool.query('DELETE FROM products WHERE id = $1', [id]);
-  return rowCount > 0;
-};
-
 export const getRelated = async (productId, categoryId, limit = 4) => {
   const { rows } = await pool.query(
-    `SELECT ${LIST_COLUMNS} FROM products p JOIN categories c ON c.id = p.category_id
+    `SELECT ${LIST_COLUMNS} ${LIST_JOINS}
      WHERE p.id != $1 AND p.category_id = $2 AND p.is_active = true
      ORDER BY p.is_featured DESC, p.created_at DESC LIMIT $3`,
     [productId, categoryId, limit]

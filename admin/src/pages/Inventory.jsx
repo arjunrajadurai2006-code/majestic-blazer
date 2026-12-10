@@ -142,6 +142,15 @@ export default function Inventory() {
                         <img
                           src={item.image_url || '/assets/products/imperial-navy-velvet-front.webp'}
                           alt={item.product_name}
+                          loading="lazy"
+                          width="38"
+                          height="48"
+                          onError={(e) => {
+                            if (!e.currentTarget.dataset.fb) {
+                              e.currentTarget.dataset.fb = '1';
+                              e.currentTarget.src = '/assets/products/imperial-navy-velvet-front.webp';
+                            }
+                          }}
                           style={{ width: '38px', height: '48px', objectFit: 'cover', borderRadius: '2px', border: '1px solid #333' }}
                         />
                         <div>

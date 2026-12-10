@@ -1,5 +1,6 @@
 .page {
-  padding: 48px 0 96px;
+  padding-top: 48px;
+  padding-bottom: 96px;
   flex: 1 0 auto;
   display: flex;
   flex-direction: column;
@@ -395,7 +396,8 @@
 
 @media (max-width: 640px) {
   .page {
-    padding: 32px 0 64px;
+    padding-top: 32px;
+    padding-bottom: 64px;
   }
 
   .card {

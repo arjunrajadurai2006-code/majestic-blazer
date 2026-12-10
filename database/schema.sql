@@ -170,11 +170,76 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE 
 CREATE TABLE IF NOT EXISTS order_items (
   id SERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  product_id INTEGER NOT NULL REFERENCES products(id),
+  product_id INTEGER NULL REFERENCES products(id) ON DELETE SET NULL,
   variant_id INTEGER NULL REFERENCES product_variants(id) ON DELETE SET NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
-  unit_price NUMERIC(10,2) NOT NULL
+  unit_price NUMERIC(10,2) NOT NULL,
+  product_name VARCHAR(200),
+  product_slug VARCHAR(200),
+  product_image_url VARCHAR(500),
+  sku VARCHAR(80),
+  size VARCHAR(20),
+  color VARCHAR(80),
+  material VARCHAR(120)
 );
+
+-- Migration: ensure order_items preserves product snapshots and allows product deletion (ON DELETE SET NULL)
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_name VARCHAR(200);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_slug VARCHAR(200);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_image_url VARCHAR(500);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS sku VARCHAR(80);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS size VARCHAR(20);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS color VARCHAR(80);
+ALTER TABLE order_items ADD COLUMN IF NOT EXISTS material VARCHAR(120);
+
+DO $$
+DECLARE
+  fk_name TEXT;
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'order_items' AND column_name = 'product_id' AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE order_items ALTER COLUMN product_id DROP NOT NULL;
+  END IF;
+
+  SELECT tc.constraint_name INTO fk_name
+  FROM information_schema.table_constraints tc
+  JOIN information_schema.key_column_usage kcu
+    ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+  JOIN information_schema.referential_constraints rc
+    ON tc.constraint_name = rc.constraint_name AND tc.table_schema = rc.constraint_schema
+  WHERE tc.table_name = 'order_items'
+    AND tc.constraint_type = 'FOREIGN KEY'
+    AND kcu.column_name = 'product_id'
+    AND rc.delete_rule <> 'SET NULL'
+  LIMIT 1;
+
+  IF fk_name IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE order_items DROP CONSTRAINT %I', fk_name);
+    ALTER TABLE order_items
+      ADD CONSTRAINT order_items_product_id_fkey
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+-- Backfill snapshot fields for existing order_items rows
+UPDATE order_items oi
+SET
+  product_name = COALESCE(oi.product_name, p.name),
+  product_slug = COALESCE(oi.product_slug, p.slug),
+  product_image_url = COALESCE(
+    oi.product_image_url,
+    (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
+  ),
+  sku = COALESCE(oi.sku, pv.sku),
+  size = COALESCE(oi.size, pv.size),
+  color = COALESCE(oi.color, p.color),
+  material = COALESCE(oi.material, p.material)
+FROM products p
+LEFT JOIN product_variants pv ON pv.id = oi.variant_id
+WHERE oi.product_id = p.id
+  AND (oi.product_name IS NULL OR oi.sku IS NULL OR oi.size IS NULL);
 
 CREATE TABLE IF NOT EXISTS payments (
   id SERIAL PRIMARY KEY,

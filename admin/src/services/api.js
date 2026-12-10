@@ -1,21 +1,29 @@
 function resolveApiBase() {
   const raw = (import.meta.env.VITE_API_URL || '').trim();
 
-  // If running in browser on unified custom domain or Vercel, use relative same-origin /api
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname;
-    if (host === 'majesticblazer.com' || host === 'www.majesticblazer.com' || host.includes('vercel.app')) {
-      return '/api';
-    }
-  }
-
   if (!raw) {
-    // If running in browser and on standalone production host, default to deployed Railway API
+    // If running in browser on unified custom domain, use relative same-origin /api
     if (typeof window !== 'undefined') {
-      const h = window.location.hostname;
-      const isLocalHost = h === 'localhost' || h === '127.0.0.1' || /^10\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) || /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h) || h.endsWith('.local');
+      const host = window.location.hostname;
+      if (
+        host === 'majesticblazer.com' ||
+        host === 'www.majesticblazer.com' ||
+        host === 'majesticblazer.in' ||
+        host === 'www.majesticblazer.in'
+      ) {
+        return '/api';
+      }
+
+      // On standalone production hosts (e.g. majestic-blazer-miup.vercel.app), default to Render backend
+      const isLocalHost =
+        host === 'localhost' ||
+        host === '127.0.0.1' ||
+        /^10\.\d+\.\d+\.\d+$/.test(host) ||
+        /^192\.168\.\d+\.\d+$/.test(host) ||
+        /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host) ||
+        host.endsWith('.local');
       if (!isLocalHost) {
-        return 'https://majestic-blazer-production.up.railway.app/api';
+        return 'https://majestic-blazer.onrender.com/api';
       }
     }
     return '/api';
@@ -41,13 +49,12 @@ function resolveApiBase() {
 const TOKEN_KEY = 'mb_admin_token';
 
 export const tokenStore = {
-  get: () => localStorage.getItem(TOKEN_KEY) || localStorage.getItem('mb_token'),
+  get: () => localStorage.getItem(TOKEN_KEY),
   set: (token) => {
     localStorage.setItem(TOKEN_KEY, token);
   },
   clear: () => {
     localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem('mb_token');
   },
 };
 
@@ -57,24 +64,16 @@ export const getApiUrl = (path) => {
   if (API_BASE.endsWith('/api') && cleanPath.startsWith('/api/')) {
     cleanPath = cleanPath.slice(4);
   }
-  const base = `${API_BASE}${cleanPath}`;
-  if (cleanPath.startsWith('/invoices/') && (cleanPath.endsWith('/pdf') || cleanPath.endsWith('/thermal-pdf'))) {
-    const token = tokenStore.get();
-    if (token && !base.includes('token=')) {
-      const sep = base.includes('?') ? '&' : '?';
-      return `${base}${sep}token=${encodeURIComponent(token)}`;
-    }
-  }
-  return base;
+  return `${API_BASE}${cleanPath}`;
 };
 
-export async function api(path, { method = 'GET', body, auth = true } = {}) {
-  const headers = {};
+export async function api(path, { method = 'GET', body, headers: customHeaders = {}, auth = true } = {}) {
+  const headers = { ...customHeaders };
   const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
-  if (body && !isFormData) headers['Content-Type'] = 'application/json';
+  if (body && !isFormData && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
 
   const token = tokenStore.get();
-  if (auth && token) headers.Authorization = `Bearer ${token}`;
+  if (auth && token && !headers.Authorization) headers.Authorization = `Bearer ${token}`;
 
   const url = path.startsWith('http') ? path : getApiUrl(path);
 
@@ -121,6 +120,54 @@ api.put = (path, body, opts = {}) => api(path, { ...opts, method: 'PUT', body })
 api.patch = (path, body, opts = {}) => api(path, { ...opts, method: 'PATCH', body });
 api.delete = (path, opts = {}) => api(path, { ...opts, method: 'DELETE' });
 api.getApiUrl = getApiUrl;
+
+api.download = async (path, fallbackFilename = 'document.pdf') => {
+  const token = tokenStore.get();
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const url = path.startsWith('http') ? path : getApiUrl(path);
+  let res;
+  try {
+    res = await fetch(url, { headers });
+  } catch (networkErr) {
+    throw new Error(`Unable to download file: ${networkErr.message}`);
+  }
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      tokenStore.clear();
+      window.dispatchEvent(new Event('mb_auth_expired'));
+    }
+    let message = `Download failed (HTTP ${res.status})`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.message) message = errJson.message;
+    } catch {
+      // non-JSON response
+    }
+    throw new Error(message);
+  }
+
+  const blob = await res.blob();
+  if (!blob || blob.size === 0) {
+    throw new Error('Received empty file from server.');
+  }
+
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const fileName = match?.[1] || fallbackFilename;
+
+  const blobUrl = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = blobUrl;
+  anchor.download = fileName;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => window.URL.revokeObjectURL(blobUrl), 2000);
+};
 
 export const uploadImage = async (file) => {
   const formData = new FormData();

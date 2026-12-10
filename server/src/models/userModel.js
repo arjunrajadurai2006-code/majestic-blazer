@@ -70,18 +70,20 @@ export const listCustomers = async ({ search, page = 1, limit = 20 }) => {
     where.push(`(full_name ILIKE $${p1} OR email ILIKE $${p2} OR phone ILIKE $${p2})`);
   }
   const whereSql = where.join(' AND ');
-  const offset = (page - 1) * limit;
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  const offset = (safePage - 1) * safeLimit;
 
   const countRes = await pool.query(`SELECT COUNT(*) AS total FROM users WHERE ${whereSql}`, params);
   const total = Number(countRes.rows[0]?.total || 0);
 
-  const queryParams = [...params, limit, offset];
+  const queryParams = [...params, safeLimit, offset];
   const { rows: items } = await pool.query(
     `SELECT id, full_name, email, phone, role, is_active, created_at,
        (SELECT COUNT(*) FROM orders o WHERE o.user_id = users.id) AS orders_count
      FROM users
      WHERE ${whereSql}
-     ORDER BY created_at DESC
+     ORDER BY created_at DESC, id DESC
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     queryParams
   );
