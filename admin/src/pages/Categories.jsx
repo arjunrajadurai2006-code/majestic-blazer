@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, FolderTree } from 'lucide-react';
 import { api } from '../services/api';
+import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
 
 export default function Categories() {
@@ -13,6 +14,8 @@ export default function Categories() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
@@ -106,19 +109,29 @@ export default function Categories() {
     }
   };
 
-  const handleDelete = async (id, name, count) => {
+  const handleDelete = (id, name, count) => {
     if (count > 0) {
-      alert(`Cannot delete category "${name}" because it contains ${count} active blazers. Reassign or delete those products first.`);
+      setSuccess('');
+      setError(`Cannot delete category "${name}" because it contains ${count} active blazers. Reassign or delete those products first.`);
       return;
     }
-    if (!window.confirm(`Are you sure you want to delete category "${name}"?`)) return;
+    setDeleteTarget({ id, name });
+  };
 
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
     try {
-      await api.delete(`/categories/${id}`);
+      setDeleting(true);
+      setError('');
+      await api.delete(`/categories/${deleteTarget.id}`);
       setSuccess('Category removed');
+      setDeleteTarget(null);
       loadCategories();
     } catch (err) {
       setError(err.message || 'Failed to delete category');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -159,7 +172,7 @@ export default function Categories() {
                   <td style={{ width: '60px', color: '#666666' }}>{c.sort_order}</td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <FolderTree size={16} color="#b99a58" />
+                      <FolderTree size={16} color="#4A4A4A" />
                       <strong style={{ color: '#111111' }}>{c.name}</strong>
                     </div>
                   </td>
@@ -283,6 +296,18 @@ export default function Categories() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Category"
+        message={`Are you sure you want to delete category "${deleteTarget?.name || ''}"?`}
+        confirmLabel={deleting ? 'Deleting...' : 'Delete Category'}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

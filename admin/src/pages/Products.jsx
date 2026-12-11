@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Plus, Edit2, Trash2, Eye, Search, CheckCircle, XCircle, Upload } from 'lucide-react';
 import { api, uploadImage } from '../services/api';
 import Pagination from '../components/Pagination';
+import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
 
 const DEFAULT_SIZES = ['36R', '38R', '40R', '42R', '44R'];
@@ -35,6 +36,7 @@ export default function Products() {
   const [modalError, setModalError] = useState('');
   const [newSize, setNewSize] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const fileInputRef = useRef(null);
 
   // Form State
@@ -387,18 +389,24 @@ export default function Products() {
     }
   };
 
-  const handleDelete = async (id, name) => {
+  const handleDelete = (id, name) => {
     if (busyId === id) return;
-    if (!window.confirm(`Are you sure you want to delete "${name}" from the catalog?`)) return;
+    setDeleteTarget({ id, name });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || busyId === deleteTarget.id) return;
     try {
-      setBusyId(id);
+      setBusyId(deleteTarget.id);
       setError('');
       setSuccess('');
-      const res = await api.delete(`/products/${id}`);
+      const res = await api.delete(`/products/${deleteTarget.id}`);
       setSuccess(res?.message || 'Product removed');
+      setDeleteTarget(null);
       await loadData();
     } catch (err) {
       setError(err.message || 'Failed to delete product');
+      setDeleteTarget(null);
     } finally {
       setBusyId(null);
     }
@@ -741,7 +749,7 @@ export default function Products() {
                             <img
                               src={u}
                               alt={`Preview ${i + 1}`}
-                              style={{ width: '64px', height: '78px', objectFit: 'cover', borderRadius: '2px', border: i === 0 ? '2px solid #b99a58' : '1px solid #333' }}
+                              style={{ width: '64px', height: '78px', objectFit: 'cover', borderRadius: '2px', border: i === 0 ? '2px solid #111111' : '1px solid #D4D4D4' }}
                             />
                             <button
                               type="button"
@@ -753,7 +761,7 @@ export default function Products() {
                               ×
                             </button>
                             {i === 0 && (
-                              <span style={{ position: 'absolute', bottom: 2, left: 2, background: '#b99a58', color: '#000', fontSize: '9px', fontWeight: 700, padding: '1px 4px', borderRadius: '1px' }}>
+                              <span style={{ position: 'absolute', bottom: 2, left: 2, background: '#080808', color: '#FFFFFF', fontSize: '9px', fontWeight: 700, padding: '1px 4px', borderRadius: '1px' }}>
                                 Primary
                               </span>
                             )}
@@ -836,6 +844,18 @@ export default function Products() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Blazer"
+        message={`Are you sure you want to delete "${deleteTarget?.name || ''}" from the catalog?`}
+        confirmLabel={busyId && deleteTarget?.id === busyId ? 'Deleting...' : 'Delete Product'}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={Boolean(busyId && deleteTarget?.id === busyId)}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

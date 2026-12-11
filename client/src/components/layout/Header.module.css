@@ -648,7 +648,7 @@
   background: transparent;
   border: none;
   color: #111111;
-  font-family: var(--font-heading, 'Cinzel', serif);
+  font-family: var(--font-display, Georgia, serif);
   font-size: 1.35rem;
   letter-spacing: 0.02em;
   outline: none;
@@ -656,7 +656,7 @@
 
 .searchInput::placeholder {
   color: #595959;
-  font-family: var(--font-body, 'Montserrat', sans-serif);
+  font-family: var(--font-body, sans-serif);
   font-size: 0.95rem;
 }
 
@@ -758,7 +758,7 @@
 }
 
 .modalTitle {
-  font-family: var(--font-heading, 'Cinzel', serif);
+  font-family: var(--font-display, Georgia, serif);
   font-size: 1.25rem;
   font-weight: 600;
   color: #111111;

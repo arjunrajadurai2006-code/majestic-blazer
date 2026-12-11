@@ -172,7 +172,6 @@ export default function Login() {
             <input
               name="email"
               type="email"
-              placeholder={activeRole === 'admin' ? 'e.g. admin@majesticblazer.com' : 'e.g. patron@example.com'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete={activeRole === 'admin' ? 'username' : 'email'}
@@ -186,7 +185,6 @@ export default function Login() {
             <input
               name="password"
               type="password"
-              placeholder={activeRole === 'admin' ? 'Your administrator password' : 'Your account password'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"

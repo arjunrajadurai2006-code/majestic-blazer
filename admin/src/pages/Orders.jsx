@@ -225,7 +225,7 @@ export default function Orders() {
                       #{o.order_number || o.id}
                     </strong>
                     {o.invoice_number && (
-                      <div style={{ fontSize: '0.75rem', color: '#b99a58' }}>
+                      <div style={{ fontSize: '0.75rem', color: '#4A4A4A', fontWeight: 500 }}>
                         Inv: {o.invoice_number}
                       </div>
                     )}
@@ -246,7 +246,7 @@ export default function Orders() {
                     <strong style={{ color: '#111111' }}>{formatCurrency(o.total || o.total_amount)}</strong>
                   </td>
                   <td>
-                    <span style={{ fontSize: '0.85rem', color: (o.delivery_type || o.fulfillment_type) === 'pickup' ? '#b99a58' : '#666666' }}>
+                    <span style={{ fontSize: '0.85rem', color: (o.delivery_type || o.fulfillment_type) === 'pickup' ? '#111111' : '#525252', fontWeight: (o.delivery_type || o.fulfillment_type) === 'pickup' ? 600 : 400 }}>
                       {(o.delivery_type || o.fulfillment_type) === 'pickup' ? 'Coimbatore Atelier Pickup' : 'Courier Delivery'}
                     </span>
                   </td>
@@ -320,7 +320,7 @@ export default function Orders() {
             {/* Customer, Fulfillment & Payment Info */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: '1rem', marginBottom: '1.5rem', background: '#F7F7F7', padding: '1rem', borderRadius: '4px', border: '1px solid #E5E5E5', overflowWrap: 'anywhere' }}>
               <div>
-                <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#b99a58', letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
+                <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#4A4A4A', fontWeight: 600, letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
                   Customer Details
                 </span>
                 <div style={{ fontWeight: 600, color: '#111111' }}>{selectedOrder.shipping_name || selectedOrder.user_name || selectedOrder.customer_name}</div>
@@ -329,7 +329,7 @@ export default function Orders() {
               </div>
 
               <div>
-                <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#b99a58', letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
+                <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#4A4A4A', fontWeight: 600, letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
                   Fulfillment Destination
                 </span>
                 {selectedOrder.fulfillment_type === 'pickup' || selectedOrder.delivery_type === 'pickup' ? (
@@ -347,7 +347,7 @@ export default function Orders() {
               </div>
 
               <div>
-                <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#b99a58', letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
+                <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: '#4A4A4A', fontWeight: 600, letterSpacing: '0.08em', display: 'block', marginBottom: '4px' }}>
                   Payment & Refund State
                 </span>
                 <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#111111', textTransform: 'uppercase' }}>
@@ -391,7 +391,7 @@ export default function Orders() {
                           ? '#c0392b'
                           : selectedOrder.payment.refundStatus === 'processed'
                           ? '#2980b9'
-                          : '#b99a58',
+                          : '#92400e',
                       marginTop: '2px',
                     }}
                   >

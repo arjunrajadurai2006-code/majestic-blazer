@@ -92,7 +92,7 @@
 }
 
 .orderNumberLink:hover strong {
-  color: var(--color-gold, #991b1b);
+  color: #080808;
   text-decoration: underline;
 }
 
@@ -302,6 +302,13 @@
   color: var(--color-text-primary);
 }
 
+.loading {
+  text-align: center;
+  padding: 80px 20px;
+  color: var(--color-text-secondary);
+  font-size: 0.95rem;
+}
+
 .empty {
   text-align: center;
   padding: 80px 20px;
@@ -310,7 +317,13 @@
   border-radius: var(--radius-sm);
 }
 
-.empty h2 {
+.emptyIcon {
+  color: var(--color-text-secondary);
+  margin: 0 auto 16px;
+}
+
+.empty h2,
+.empty h3 {
   font-size: 1.8rem;
   color: var(--color-text-primary);
   margin-bottom: 12px;

@@ -151,7 +151,7 @@ export default function Inventory() {
                       </div>
                     </td>
                     <td>
-                      <code style={{ background: '#F7F7F7', border: '1px solid #E5E5E5', padding: '2px 6px', borderRadius: '2px', color: '#b99a58' }}>
+                      <code style={{ background: '#F7F7F7', border: '1px solid #E5E5E5', padding: '2px 6px', borderRadius: '2px', color: '#111111', fontWeight: 600 }}>
                         {item.sku}
                       </code>
                     </td>
@@ -170,7 +170,7 @@ export default function Inventory() {
                             onChange={(e) => setEditValues({ ...editValues, stockQuantity: e.target.value })}
                           />
                           {reservedCount > 0 && (
-                            <span style={{ fontSize: '0.7rem', color: '#b99a58', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontSize: '0.7rem', color: '#92400e', fontWeight: 600, whiteSpace: 'nowrap' }}>
                               Min: {reservedCount} (Hold)
                             </span>
                           )}

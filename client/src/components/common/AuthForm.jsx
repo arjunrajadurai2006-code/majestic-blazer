@@ -224,7 +224,7 @@ export default function AuthForm({ mode = 'login' }) {
       <div className={styles.formCard}>
         {/* Brand Header */}
         <div className={styles.brandHeader}>
-          <Logo height={42} variant="bare" />
+          <Logo height={42} variant="header" />
           <span className={styles.tagline}>{brandTagline}</span>
         </div>
 
@@ -329,7 +329,7 @@ export default function AuthForm({ mode = 'login' }) {
             <input
               name="email"
               type="email"
-              placeholder={activeRole === 'admin' && mode === 'login' ? 'e.g. admin@majesticblazer.com' : 'e.g. patron@example.com'}
+              placeholder={mode === 'register' ? 'e.g. patron@example.com' : undefined}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
@@ -343,11 +343,7 @@ export default function AuthForm({ mode = 'login' }) {
             <input
               name="password"
               type="password"
-              placeholder={
-                mode === 'register'
-                  ? 'Min 8 chars, 1 letter, 1 number'
-                  : 'Your account password'
-              }
+              placeholder={mode === 'register' ? 'Min 8 chars, 1 letter, 1 number' : undefined}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}

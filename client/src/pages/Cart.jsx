@@ -95,19 +95,21 @@ export default function Cart() {
                     </div>
 
                     <div className={styles.qtyControls}>
-                      <div className={styles.stepper}>
+                      <div className={styles.stepper} role="group" aria-label={`Quantity controls for ${item.name}`}>
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.key, item.quantity - 1)}
                           disabled={item.quantity <= 1}
+                          aria-label={`Decrease quantity for ${item.name} size ${item.size}`}
                         >
                           –
                         </button>
-                        <span>{item.quantity}</span>
+                        <span aria-live="polite" aria-label={`Quantity ${item.quantity}`}>{item.quantity}</span>
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.key, item.quantity + 1)}
                           disabled={item.quantity >= item.maxQuantity}
+                          aria-label={`Increase quantity for ${item.name} size ${item.size}`}
                         >
                           +
                         </button>
@@ -121,9 +123,9 @@ export default function Cart() {
                       type="button"
                       className={styles.removeBtn}
                       onClick={() => removeFromCart(item.key)}
-                      aria-label="Remove item"
+                      aria-label={`Remove ${item.name} size ${item.size} from bag`}
                     >
-                      <Trash2 size={18} />
+                      <Trash2 size={18} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -148,14 +150,24 @@ export default function Cart() {
                       <span>Saved ₹{discount.toLocaleString('en-IN')}</span>
                     </div>
                   </div>
-                  <button type="button" onClick={removeCoupon} className={styles.removeCouponBtn}>
+                  <button
+                    type="button"
+                    onClick={removeCoupon}
+                    className={styles.removeCouponBtn}
+                    aria-label={`Remove coupon ${appliedCoupon.code}`}
+                  >
                     Remove
                   </button>
                 </div>
               ) : (
                 <form onSubmit={handleApplyCoupon} className={styles.couponForm}>
+                  <label htmlFor="cart-coupon-input" className={styles.srOnly}>
+                    Promotional code
+                  </label>
                   <input
+                    id="cart-coupon-input"
                     type="text"
+                    aria-label="Promotional code"
                     placeholder="Promo code (e.g. MAJESTIC10)"
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value)}

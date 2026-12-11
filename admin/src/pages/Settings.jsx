@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Save, Building2, Shield, Percent, CreditCard, CheckCircle, Database, RefreshCw, AlertTriangle } from 'lucide-react';
 import { api } from '../services/api';
 import { useSettings } from '../context/SettingsContext';
+import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
 
 export default function Settings() {
@@ -13,19 +14,24 @@ export default function Settings() {
   const [seeding, setSeeding] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [seedConfirmOpen, setSeedConfirmOpen] = useState(false);
 
-  const handleSeedDemo = async () => {
-    if (!window.confirm('Populate/refresh realistic demonstration data? This will replenish sample blazers, orders, coupons, and reviews.')) {
-      return;
-    }
+  const handleSeedDemo = () => {
+    setSeedConfirmOpen(true);
+  };
+
+  const confirmSeedDemo = async () => {
+    if (seeding) return;
     try {
       setSeeding(true);
       setError('');
       setSuccess('');
       const res = await api.post('/settings/seed-demo-data');
       setSuccess(res.message || 'Realistic demonstration dataset successfully seeded into database.');
+      setSeedConfirmOpen(false);
     } catch (err) {
       setError(err.message || 'Failed to seed demonstration data');
+      setSeedConfirmOpen(false);
     } finally {
       setSeeding(false);
     }
@@ -84,7 +90,7 @@ export default function Settings() {
         {/* Brand & Atelier Section */}
         <div className={styles.chartBox} style={{ marginBottom: '1.5rem' }}>
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Building2 size={18} color="#b99a58" /> Flagship Brand & Boutique Identity
+            <Building2 size={18} color="#111111" /> Flagship Brand & Boutique Identity
           </h3>
           <div className={styles.formGrid}>
             <div className={styles.formGroup}>
@@ -254,6 +260,18 @@ export default function Settings() {
           </button>
         </div>
       </form>
+
+      <ConfirmModal
+        open={seedConfirmOpen}
+        title="Seed Demonstration Data"
+        message="Populate or refresh realistic demonstration data? This will replenish sample blazers, orders, coupons, and reviews."
+        confirmLabel={seeding ? 'Seeding Data...' : 'Load Demo Data'}
+        cancelLabel="Cancel"
+        variant="primary"
+        loading={seeding}
+        onConfirm={confirmSeedDemo}
+        onCancel={() => setSeedConfirmOpen(false)}
+      />
     </div>
   );
 }

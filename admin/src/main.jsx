@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { SettingsProvider } from './context/SettingsContext';
+import './styles/fonts.css';
 import './styles/global.css';
 
 const basename = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')

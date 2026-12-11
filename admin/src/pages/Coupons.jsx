@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Tag, Plus, Trash2, Search, CheckCircle, Percent, DollarSign, Calendar } from 'lucide-react';
 import { api } from '../services/api';
+import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
 
 export default function Coupons() {
@@ -8,6 +9,8 @@ export default function Coupons() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -83,15 +86,24 @@ export default function Coupons() {
     }
   };
 
-  const handleDelete = async (id, code) => {
-    if (!window.confirm(`Are you sure you want to retire privilege coupon ${code}?`)) return;
+  const handleDelete = (id, code) => {
+    setDeleteTarget({ id, code });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
     try {
+      setDeleting(true);
       setError('');
-      await api.delete(`/coupons/${id}`);
-      setSuccess(`Privilege coupon ${code} deleted.`);
+      await api.delete(`/coupons/${deleteTarget.id}`);
+      setSuccess(`Privilege coupon ${deleteTarget.code} deleted.`);
+      setDeleteTarget(null);
       loadCoupons();
     } catch (err) {
       setError(err.message || 'Failed to delete coupon');
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -360,6 +372,18 @@ export default function Coupons() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Retire Privilege Coupon"
+        message={`Are you sure you want to retire privilege coupon ${deleteTarget?.code || ''}?`}
+        confirmLabel={deleting ? 'Deleting...' : 'Delete Coupon'}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

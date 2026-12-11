@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../services/api';
 import { useDocumentSeo } from '../utils/seo';
+import ConfirmModal from '../components/common/ConfirmModal';
 import styles from './Profile.module.css';
 
 export default function Profile() {
@@ -38,6 +39,8 @@ export default function Profile() {
   const [pincode, setPincode] = useState('641107');
   const [isDefault, setIsDefault] = useState(false);
   const [savingAddr, setSavingAddr] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const loadAddresses = async () => {
     try {
@@ -111,14 +114,23 @@ export default function Profile() {
     }
   };
 
-  const handleLogout = async () => {
-    if (!window.confirm('Are you sure you want to sign out of your Majestic Blazer account?')) return;
-    await logout();
-    success('You have been signed out successfully.');
-    navigate('/login', { 
-      replace: true,
-      state: { message: 'You have been signed out successfully. We look forward to your return.' } 
-    });
+  const handleLogout = () => {
+    setConfirmSignOutOpen(true);
+  };
+
+  const confirmLogout = async () => {
+    try {
+      setSigningOut(true);
+      await logout();
+      setConfirmSignOutOpen(false);
+      success('You have been signed out successfully.');
+      navigate('/login', {
+        replace: true,
+        state: { message: 'You have been signed out successfully. We look forward to your return.' }
+      });
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -318,6 +330,18 @@ export default function Profile() {
           </section>
         </aside>
       </div>
+
+      <ConfirmModal
+        open={confirmSignOutOpen}
+        title="Confirm Sign Out"
+        message="Are you sure you want to sign out of your Majestic Blazer account?"
+        confirmLabel={signingOut ? 'Signing Out...' : 'Sign Out'}
+        cancelLabel="Stay Signed In"
+        variant="primary"
+        loading={signingOut}
+        onConfirm={confirmLogout}
+        onCancel={() => setConfirmSignOutOpen(false)}
+      />
     </div>
   );
 }

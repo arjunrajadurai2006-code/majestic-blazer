@@ -23,7 +23,12 @@
 .clearBtn {
   background: none;
   border: none;
-  padding: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-family: var(--font-body);
   font-size: 0.72rem;
   letter-spacing: 0.08em;
@@ -41,8 +46,8 @@
 .list {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 14px;
-  border-left: 1px solid rgba(192, 192, 192, 0.22);
+  padding: 0 0 0 12px;
+  border-left: 1px solid var(--color-border, #E5E5E5);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -50,13 +55,14 @@
 
 .item {
   width: 100%;
+  min-height: 44px;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   background: transparent;
   border: none;
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-radius: var(--radius-sm);
   font-family: var(--font-body);
   font-size: 0.86rem;
@@ -71,18 +77,18 @@
 
 .item:hover {
   color: var(--color-text-primary);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(8, 8, 8, 0.05);
 }
 
 .item:focus-visible {
-  outline: 1px solid var(--color-text-primary);
+  outline: 2px solid var(--color-obsidian, #080808);
   outline-offset: 2px;
 }
 
 .itemActive,
 .itemActive:hover {
-  color: var(--color-text-primary);
-  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  background: #080808;
   font-weight: 600;
 }
 
@@ -96,17 +102,17 @@
 .count {
   flex-shrink: 0;
   font-size: 0.72rem;
-  color: #6E6E6E;
+  color: #525252;
   font-variant-numeric: tabular-nums;
 }
 
 .itemActive .count {
-  color: #C0C0C0;
+  color: #D4D4D4;
 }
 
 .skeletonItem {
-  height: 28px;
-  background: #141414;
+  height: 36px;
+  background: #E5E5E5;
   border-radius: 2px;
   animation: pulse 1.5s ease-in-out infinite;
 }

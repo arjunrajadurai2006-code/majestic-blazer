@@ -128,16 +128,22 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
 
   return (
     <div className={styles.overlay} onClick={onClose}>
-      <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+      <div className={styles.modal} role="dialog" aria-modal="true" aria-label="Thermal Receipt" onClick={(e) => e.stopPropagation()}>
         {/* Modal Header */}
         <div className={styles.modalHeader}>
           <h3 className={styles.modalTitle}>
-            <Receipt size={17} color="#b99a58" />
+            <Receipt size={17} color="#E5E5E5" aria-hidden="true" />
             <span>Thermal Receipt</span>
             <span className={styles.badge80mm}>80mm</span>
           </h3>
-          <button type="button" className={styles.closeBtn} onClick={onClose} title="Close (Esc)">
-            <X size={18} />
+          <button
+            type="button"
+            className={styles.closeBtn}
+            onClick={onClose}
+            title="Close (Esc)"
+            aria-label="Close thermal receipt"
+          >
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
 

@@ -237,7 +237,7 @@ export default function Analytics() {
                 lowStock.map((it, idx) => (
                   <tr key={idx} style={{ borderBottom: '1px solid #F0F0F0' }}>
                     <td style={{ padding: '10px 10px', color: '#111111', fontWeight: 600 }}>{it.product_name}</td>
-                    <td style={{ padding: '10px 10px', color: '#b99a58' }}>{it.sku}</td>
+                    <td style={{ padding: '10px 10px', color: '#111111', fontWeight: 600 }}>{it.sku}</td>
                     <td style={{ padding: '10px 10px', color: '#555555' }}>{it.size}</td>
                     <td style={{ padding: '10px 10px', textAlign: 'center', color: it.stock_quantity <= 1 ? '#d63031' : '#111111' }}>
                       {it.stock_quantity}

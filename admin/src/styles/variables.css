@@ -28,7 +28,10 @@
   --color-black: #080808;
   --color-graphite: #F7F7F7;
   --color-silver-light: #E5E5E5;
-  --color-gold: #B99A58;
+  --color-silver-graphite: #4A4A4A;
+
+  /* Layout */
+  --container: 1240px;
 
   /* Typography */
   --font-display: 'Cormorant Garamond', Georgia, serif;
