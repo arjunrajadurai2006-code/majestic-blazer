@@ -21,6 +21,8 @@ if (!fs.existsSync(uploadsDir)) {
 
 const app = express();
 
+// Trust the single Render/cloud reverse-proxy hop for accurate client IP rate limiting
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
 // Security Headers with Cross-Origin Resource Policy for image assets

@@ -53,12 +53,11 @@ export const initOrderItemSnapshotSchema = async () => {
         oi.product_image_url,
         (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
       ),
-      sku = COALESCE(oi.sku, pv.sku),
-      size = COALESCE(oi.size, pv.size),
+      sku = COALESCE(oi.sku, (SELECT pv.sku FROM product_variants pv WHERE pv.id = oi.variant_id)),
+      size = COALESCE(oi.size, (SELECT pv.size FROM product_variants pv WHERE pv.id = oi.variant_id)),
       color = COALESCE(oi.color, p.color),
       material = COALESCE(oi.material, p.material)
     FROM products p
-    LEFT JOIN product_variants pv ON pv.id = oi.variant_id
     WHERE oi.product_id = p.id
       AND (oi.product_name IS NULL OR oi.sku IS NULL OR oi.size IS NULL);
   `);
