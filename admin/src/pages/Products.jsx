@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Plus, Edit2, Trash2, Eye, Search, CheckCircle, XCircle, Upload } from 'lucide-react';
-import { api, uploadImage } from '../services/api';
+import { api, uploadImage, resolveMediaUrl } from '../services/api';
 import Pagination from '../components/Pagination';
 import styles from '../styles/adminShared.module.css';
 
@@ -274,11 +274,19 @@ export default function Products() {
       const uploadedUrls = [];
       for (const file of files) {
         const res = await uploadImage(file);
-        if (res?.data?.url) uploadedUrls.push(res.data.url);
+        if (!res?.data?.url) {
+          throw new Error(`Upload succeeded for "${file.name}" but no image URL was returned.`);
+        }
+        uploadedUrls.push(res.data.url);
       }
       if (uploadedUrls.length) {
+        const DEFAULT_PLACEHOLDER_IMG = '/assets/products/imperial-navy-velvet-front.webp';
         setFormData(prev => {
-          const existing = prev.imageUrls.split('\n').map(u => u.trim()).filter(Boolean);
+          const existing = prev.imageUrls
+            .split('\n')
+            .map(u => u.trim())
+            .filter(Boolean)
+            .filter(u => !(!editingProduct && u === DEFAULT_PLACEHOLDER_IMG));
           return {
             ...prev,
             imageUrls: [...existing, ...uploadedUrls].join('\n'),
@@ -501,7 +509,7 @@ export default function Products() {
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       <img
-                        src={p.image_url || p.primary_image || '/assets/products/imperial-navy-velvet-front.webp'}
+                        src={resolveMediaUrl(p.image_url || p.primary_image || '/assets/products/imperial-navy-velvet-front.webp')}
                         alt={p.name}
                         loading="lazy"
                         width="42"
@@ -754,7 +762,7 @@ export default function Products() {
                         <div key={`${u}-${i}`} style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                           <div style={{ position: 'relative' }}>
                             <img
-                              src={u}
+                              src={resolveMediaUrl(u)}
                               alt={`Preview ${i + 1}`}
                               width="64"
                               height="78"

@@ -32,7 +32,7 @@ export function generateInvoicePdf(invoiceData) {
       doc.text('Shop 99/6, 1st Flr, Opp Saravana Bhavan', 340, 50, { align: 'right', width: 200 });
       doc.text('Sathy Rd, Kurumbapalayam, Coimbatore - 641107', 340, 62, { align: 'right', width: 200 });
       doc.text('Phone: +91 8903238882', 340, 74, { align: 'right', width: 200 });
-      doc.text('contact@majesticblazer.com', 340, 86, { align: 'right', width: 200 });
+      doc.text('majesticblazer04@gmail.com', 340, 86, { align: 'right', width: 200 });
 
       // Invoice Meta Block
       doc.fillColor('#080808').font('Helvetica-Bold').fontSize(14).text('TAX INVOICE', 40, 125);
@@ -60,6 +60,9 @@ export function generateInvoicePdf(invoiceData) {
       doc.fillColor('#111111').font('Helvetica-Bold').fontSize(10);
       doc.text(orderOrBookingNumber || 'N/A', col1, y);
       doc.fillColor(payment.status === 'paid' ? '#1b7a2d' : '#8a6d1b').text((payment.status || 'PAID').toUpperCase(), col2, y);
+      if (payment.status === 'not paid' && payment.method && payment.method !== 'N/A') {
+        doc.fillColor('#555555').font('Helvetica').fontSize(8).text(`Method: ${payment.method}`, col2, y + 12);
+      }
 
       // Customer Details
       y += 25;
@@ -137,7 +140,7 @@ export function generateInvoicePdf(invoiceData) {
       doc.rect(40, 750, 515, 1).fill('#C0C0C0');
       doc.fillColor('#888888').font('Helvetica').fontSize(7.5);
       doc.text('Thank you for choosing Majestic Blazer. Style That Speaks.', 40, 760, { align: 'center', width: 515 });
-      doc.text('For queries or support, reach out to support@majesticblazer.com or call +91 8903238882.', 40, 772, { align: 'center', width: 515 });
+      doc.text('For queries or support, reach out to majesticblazer04@gmail.com or call +91 8903238882.', 40, 772, { align: 'center', width: 515 });
 
       doc.end();
     } catch (err) {

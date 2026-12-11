@@ -8,7 +8,7 @@ import { useBackNavigation } from '../context/BackNavigationContext';
 import { api } from '../services/api';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import { useDocumentSeo } from '../utils/seo';
-import { FALLBACK_PRODUCT_IMAGE, handleImageError } from '../utils/responsiveImage';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../utils/responsiveImage';
 import styles from './Checkout.module.css';
 
 export default function Checkout() {
@@ -146,8 +146,20 @@ export default function Checkout() {
 
   // Payment
   const [paymentMethod, setPaymentMethod] = useState('razorpay'); // 'razorpay' | 'cod'
+  const [onlinePaymentsDisabled, setOnlinePaymentsDisabled] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [confirmedOrders, setConfirmedOrders] = useState([]);
+
+  useEffect(() => {
+    api.get('/payments/config')
+      .then((res) => {
+        if (res.data?.onlinePaymentsDisabled || res.data?.razorpayEnabled === false || res.data?.paymentsDisabled) {
+          setOnlinePaymentsDisabled(true);
+          setPaymentMethod('cod');
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Dynamic Back navigation handling
   useBackNavigation({
@@ -662,7 +674,7 @@ export default function Checkout() {
               <div className={styles.miniList}>
                 {items.map((i) => (
                   <div key={i.key} className={styles.miniItem}>
-                    <img src={i.imageUrl || FALLBACK_PRODUCT_IMAGE} alt={i.name} className={styles.miniImg} loading="lazy" decoding="async" width="50" height="64" onError={handleImageError} />
+                    <img src={resolveMediaUrl(i.imageUrl || FALLBACK_PRODUCT_IMAGE)} alt={i.name} className={styles.miniImg} loading="lazy" decoding="async" width="50" height="64" onError={handleImageError} />
                     <div>
                       <strong>{i.name}</strong>
                       <span>Size: {i.size} • Qty: {i.quantity}</span>
@@ -692,17 +704,18 @@ export default function Checkout() {
             <h2>Select Payment Method</h2>
 
             <div className={styles.paymentMethods}>
-              <label className={`${styles.paymentCard} ${paymentMethod === 'razorpay' ? styles.paySelected : ''}`}>
+              <label className={`${styles.paymentCard} ${paymentMethod === 'razorpay' ? styles.paySelected : ''}`} style={onlinePaymentsDisabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
                 <input
                   type="radio"
                   name="paymentMethod"
                   checked={paymentMethod === 'razorpay'}
-                  onChange={() => setPaymentMethod('razorpay')}
+                  disabled={onlinePaymentsDisabled}
+                  onChange={() => !onlinePaymentsDisabled && setPaymentMethod('razorpay')}
                 />
                 <CreditCard size={24} className={styles.payIcon} />
                 <div>
                   <strong>Razorpay Secure Online Payment</strong>
-                  <span>Instant UPI (Google Pay, PhonePe, Paytm), Credit/Debit Cards, Net Banking</span>
+                  <span>{onlinePaymentsDisabled ? 'Currently unavailable — please choose Cash on Delivery or Boutique Collection' : 'Instant UPI (Google Pay, PhonePe, Paytm), Credit/Debit Cards, Net Banking'}</span>
                 </div>
               </label>
 

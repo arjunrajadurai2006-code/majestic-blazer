@@ -3,7 +3,7 @@ import { Heart, ArrowRight, ShieldCheck, User } from 'lucide-react';
 import { useWishlist } from '../context/WishlistContext';
 import { useAuth } from '../context/AuthContext';
 import { useDocumentSeo } from '../utils/seo';
-import { FALLBACK_PRODUCT_IMAGE, handleImageError } from '../utils/responsiveImage';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../utils/responsiveImage';
 import styles from './Wishlist.module.css';
 
 export default function Wishlist() {
@@ -69,7 +69,7 @@ export default function Wishlist() {
         {wishlistItems.map((item) => (
           <article key={item.product_id || item.id} className={styles.card}>
             <Link to={`/products/${item.slug}`} className={styles.imgWrap}>
-              <img src={item.image_url || FALLBACK_PRODUCT_IMAGE} alt={item.name} className={styles.img} loading="lazy" decoding="async" width="300" height="400" onError={handleImageError} />
+              <img src={resolveMediaUrl(item.image_url || FALLBACK_PRODUCT_IMAGE)} alt={item.name} className={styles.img} loading="lazy" decoding="async" width="300" height="400" onError={handleImageError} />
             </Link>
 
             <div className={styles.body}>

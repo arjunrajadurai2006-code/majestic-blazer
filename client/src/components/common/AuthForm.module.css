@@ -226,6 +226,52 @@
   opacity: 1;
 }
 
+.passwordWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.passwordInput {
+  padding-right: 44px !important;
+}
+
+.passwordToggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #6B7280;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.passwordToggle:hover:not(:disabled) {
+  color: #111111;
+  background-color: rgba(17, 17, 17, 0.06);
+}
+
+.passwordToggle:focus-visible {
+  outline: 2px solid #111111;
+  outline-offset: 1px;
+  color: #111111;
+}
+
+.passwordToggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* Forgot Password */
 .forgotRow {
   display: flex;

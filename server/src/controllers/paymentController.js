@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { pool } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
+import { sendOrderConfirmationEmail } from '../services/emailService.js';
 
 /**
  * Returns public payment configuration for client checkout.
@@ -13,8 +14,10 @@ export const getPaymentConfig = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: {
-      keyId: env.razorpay.keyId || (env.razorpay.mockMode ? 'rzp_test_mock_mode' : ''),
-      mockMode: env.razorpay.mockMode,
+      keyId: env.razorpay.enabled ? (env.razorpay.keyId || (env.razorpay.mockMode ? 'rzp_test_mock_mode' : '')) : '',
+      mockMode: env.razorpay.enabled ? env.razorpay.mockMode : false,
+      razorpayEnabled: env.razorpay.enabled,
+      onlinePaymentsDisabled: !env.razorpay.enabled,
       currency: 'INR',
     },
   });
@@ -25,6 +28,9 @@ export const getPaymentConfig = asyncHandler(async (req, res) => {
  * Amount is derived strictly from trusted database records.
  */
 export const createRazorpayOrder = asyncHandler(async (req, res) => {
+  if (!env.razorpay.enabled) {
+    throw new AppError('Online payments are currently unavailable. Please choose Cash on Delivery or Boutique Collection.', 503);
+  }
   const { orderId, amount, receipt } = req.body;
   const userId = req.user?.id || null;
 
@@ -68,6 +74,10 @@ export const verifyRazorpayPayment = asyncHandler(async (req, res) => {
     razorpaySignature,
     provider: requestedProvider,
   } = req.body;
+
+  if (!env.razorpay.enabled && requestedProvider !== 'cod') {
+    throw new AppError('Online payments are currently unavailable. Please choose Cash on Delivery or Boutique Collection.', 503);
+  }
 
   // 1. Ownership check: Ensure authenticated user owns target order
   const userId = req.user?.id || null;
@@ -140,6 +150,13 @@ export const verifyRazorpayPayment = asyncHandler(async (req, res) => {
     reqIp: req.ip,
   });
 
+  const confirmedOrderId = payment?.order_id || (orderId ? Number(orderId) : null);
+  if (confirmedOrderId && payment?.status === 'paid') {
+    sendOrderConfirmationEmail(confirmedOrderId).catch((err) => {
+      console.error('Order confirmation email failed:', err.message);
+    });
+  }
+
   res.json({
     success: true,
     data: payment,
@@ -151,6 +168,9 @@ export const verifyRazorpayPayment = asyncHandler(async (req, res) => {
  * Handles incoming Razorpay Webhook events with raw body HMAC verification.
  */
 export const razorpayWebhook = asyncHandler(async (req, res) => {
+  if (!env.razorpay.enabled) {
+    throw new AppError('Online payment webhooks are disabled.', 503);
+  }
   const signature = req.headers['x-razorpay-signature'];
   const rawBody = req.body;
 
@@ -264,7 +284,7 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
       const orderId = p.order_id;
       const amount = Number(p.amount) / 100;
 
-      await Payment.recordPayment({
+      const payment = await Payment.recordPayment({
         providerOrderId: orderId,
         providerPaymentId: paymentId,
         amount,
@@ -272,6 +292,11 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
         actorRole: 'webhook',
         reqIp: req.ip,
       });
+      if (payment?.order_id && payment?.status === 'paid') {
+        sendOrderConfirmationEmail(payment.order_id).catch((err) => {
+          console.error('Webhook order confirmation email failed:', err.message);
+        });
+      }
     } else if (event === 'payment.failed' && payload?.payment?.entity) {
       const p = payload.payment.entity;
       await Payment.recordPayment({
@@ -283,12 +308,17 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
       });
     } else if (event === 'order.paid' && payload?.order?.entity) {
       const o = payload.order.entity;
-      await Payment.recordPayment({
+      const payment = await Payment.recordPayment({
         providerOrderId: o.id,
         status: 'paid',
         actorRole: 'webhook',
         reqIp: req.ip,
       });
+      if (payment?.order_id && payment?.status === 'paid') {
+        sendOrderConfirmationEmail(payment.order_id).catch((err) => {
+          console.error('Webhook order confirmation email failed:', err.message);
+        });
+      }
     } else if ((event === 'refund.processed' || event === 'payment.refunded') && payload?.refund?.entity) {
       const r = payload.refund.entity;
       const paymentId = r.payment_id;

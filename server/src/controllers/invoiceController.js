@@ -1,9 +1,19 @@
 import { pool } from '../config/db.js';
+import QRCode from 'qrcode';
 import * as Order from '../models/orderModel.js';
 import { generateInvoicePdf } from '../utils/pdfInvoice.js';
 import { generateThermalReceiptPdf } from '../utils/thermalReceiptPdf.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
+
+const POS_OFFLINE_SIGNATURES = new Set(['pos_cash', 'pos_upi', 'pos_card', 'pos_bank_transfer']);
+
+function isOfflinePosPayment(order, payment) {
+  return (
+    order?.delivery_type === 'pos' ||
+    POS_OFFLINE_SIGNATURES.has(payment?.provider_signature || '')
+  );
+}
 
 function resolvePaymentMethodLabel(payment) {
   const sig = payment?.provider_signature || '';
@@ -84,14 +94,17 @@ export const downloadPdf = asyncHandler(async (req, res) => {
       [order.id]
     );
     const latestPay = invPayRows[0] || null;
+    const offlinePos = isOfflinePosPayment(order, latestPay);
     const resolvedPayStatus =
       order.status === 'cancelled'
         ? 'cancelled'
         : latestPay?.status === 'paid'
           ? 'paid'
-          : latestPay?.status === 'created'
-            ? 'pending'
-            : 'paid';
+          : offlinePos
+            ? 'not paid'
+            : latestPay?.status === 'created'
+              ? 'pending'
+              : 'paid';
 
     invoicePayload = {
       invoiceNumber: invoice.invoice_number,
@@ -338,6 +351,34 @@ export async function getThermalReceiptData(id, lookupType = null) {
     };
   });
 
+  const resolvedPaymentStatus =
+    order.status === 'cancelled'
+      ? 'cancelled'
+      : payments[0]?.status === 'paid'
+        ? 'paid'
+        : isOfflinePosPayment(order, payments[0])
+          ? 'not paid'
+          : (payments[0]?.status === 'created' ? 'pending' : (payments[0]?.status || order.payment?.status || 'pending'));
+
+  const qrPayload = [
+    'MAJESTIC BLAZER',
+    `INV:${invoiceNumber}`,
+    `ORD:${order.order_number}`,
+    `AMT:INR ${total.toFixed(2)}`,
+    `STATUS:${String(resolvedPaymentStatus).toUpperCase()}`,
+  ].join(' | ');
+
+  let qrCodeDataUrl = null;
+  try {
+    qrCodeDataUrl = await QRCode.toDataURL(qrPayload, {
+      width: 160,
+      margin: 1,
+      color: { dark: '#000000', light: '#FFFFFF' },
+    });
+  } catch {
+    qrCodeDataUrl = null;
+  }
+
   return {
     business: {
       name: 'MAJESTIC BLAZER',
@@ -374,12 +415,13 @@ export async function getThermalReceiptData(id, lookupType = null) {
     },
     paymentInfo: {
       provider: resolvePaymentMethodLabel(payments[0]) !== 'N/A' ? resolvePaymentMethodLabel(payments[0]) : (order.payment?.provider || 'N/A'),
-      status: payments[0]?.status === 'created' ? 'pending' : (payments[0]?.status || order.payment?.status || 'pending'),
+      status: resolvedPaymentStatus,
     },
     terms: [
       '1. Goods once sold will not be taken back or exchanged.',
       '2. All disputes are subject to Coimbatore jurisdiction only.',
     ],
+    qrCodeDataUrl,
     footer: {
       thankYou: 'Thank you for your purchase.',
       tagline: '*** STYLE THAT SPEAKS ***',

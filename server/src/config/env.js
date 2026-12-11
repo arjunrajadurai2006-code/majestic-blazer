@@ -116,11 +116,19 @@ const corsOrigins = Array.from(
   new Set(rawOrigins.map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean))
 );
 
+const previewMode = process.env.PREVIEW_MODE === 'true';
+const disablePayments = process.env.DISABLE_PAYMENTS === 'true';
+const razorpayEnabled = process.env.RAZORPAY_ENABLED === 'true' && !previewMode && !disablePayments;
+const paymentsDisabled = Boolean(previewMode || disablePayments);
+
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   isProd: process.env.NODE_ENV === 'production',
   isTest: process.env.NODE_ENV === 'test',
   isDev: (process.env.NODE_ENV || 'development') === 'development',
+  previewMode,
+  disablePayments,
+  paymentsDisabled,
   port: Number(process.env.PORT) || 5000,
   clientUrl: process.env.CLIENT_URL || '',
   adminUrl: process.env.ADMIN_URL || '',
@@ -140,15 +148,34 @@ export const env = {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   },
   razorpay: {
+    enabled: razorpayEnabled,
     keyId: (process.env.RAZORPAY_KEY_ID || '').trim(),
     keySecret: (process.env.RAZORPAY_KEY_SECRET || '').trim(),
     webhookSecret: (process.env.RAZORPAY_WEBHOOK_SECRET || '').trim(),
     isLive: Boolean(process.env.RAZORPAY_LIVE === 'true'),
     mockMode: Boolean(
+      razorpayEnabled &&
+      !paymentsDisabled &&
       process.env.NODE_ENV !== 'production' &&
       (process.env.ALLOW_PAYMENT_MOCK === 'true' ||
        process.env.RAZORPAY_MOCK_MODE === 'true' ||
        !process.env.RAZORPAY_KEY_SECRET)
     ),
+  },
+  brevo: {
+    apiKey: (process.env.BREVO_API_KEY || '').trim(),
+    senderEmail: (process.env.BREVO_SENDER_EMAIL || 'noreply@majesticblazer.com').trim(),
+    senderName: (process.env.BREVO_SENDER_NAME || 'MAJESTIC BLAZER').trim(),
+    sandboxMode: Boolean(
+      previewMode ||
+      process.env.BREVO_SANDBOX_MODE === 'true' ||
+      (process.env.NODE_ENV !== 'production' && !(process.env.BREVO_API_KEY || '').trim())
+    ),
+  },
+  otp: {
+    expiryMinutes: Math.max(1, Number(process.env.OTP_EXPIRY_MINUTES) || 10),
+    maxAttempts: Math.max(1, Number(process.env.OTP_MAX_ATTEMPTS) || 5),
+    maxResends: Math.max(1, Number(process.env.OTP_MAX_RESENDS) || 3),
+    resendCooldownSeconds: Math.max(10, Number(process.env.OTP_RESEND_COOLDOWN_SECONDS) || 60),
   },
 };

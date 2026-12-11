@@ -1,7 +1,8 @@
 import { pool } from '../config/db.js';
 
 export const findByEmail = async (email) => {
-  const { rows } = await pool.query('SELECT * FROM users WHERE email = $1 LIMIT 1', [email.trim().toLowerCase()]);
+  if (!email || !String(email).trim()) return null;
+  const { rows } = await pool.query('SELECT * FROM users WHERE email = $1 LIMIT 1', [String(email).trim().toLowerCase()]);
   return rows[0] || null;
 };
 
@@ -13,10 +14,11 @@ export const findById = async (id) => {
   return rows[0] || null;
 };
 
-export const create = async ({ fullName, email, phone = null, passwordHash, role = 'customer' }) => {
+export const create = async ({ fullName, email = null, phone = null, passwordHash, role = 'customer' }) => {
+  const normalizedEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : null;
   const { rows } = await pool.query(
     'INSERT INTO users (full_name, email, phone, password_hash, role) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-    [fullName.trim(), email.trim().toLowerCase(), phone ? phone.trim() : null, passwordHash, role]
+    [fullName.trim(), normalizedEmail, phone ? phone.trim() : null, passwordHash, role]
   );
   return rows[0].id;
 };

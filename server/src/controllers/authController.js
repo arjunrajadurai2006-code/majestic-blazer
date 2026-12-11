@@ -8,6 +8,11 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
 import { signToken, revokeToken } from '../utils/token.js';
 import { createHandoffCode, exchangeHandoffCode } from '../services/handoffService.js';
+import {
+  requestRegistrationOtp,
+  resendRegistrationOtp,
+  verifyRegistrationOtp,
+} from '../services/otpService.js';
 
 const BCRYPT_ROUNDS = 12;
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
@@ -46,6 +51,36 @@ export const register = asyncHandler(async (req, res) => {
   return res.status(201).json({
     success: true,
     data: { token: signToken(user), user: publicUser(user) },
+  });
+});
+
+export const requestRegisterOtp = asyncHandler(async (req, res) => {
+  const { fullName, email, phone, password } = req.body;
+  const result = await requestRegistrationOtp({ fullName, email, phone, password });
+  return res.status(200).json({
+    success: true,
+    data: result,
+    message: `Verification code sent to ${result.email}`,
+  });
+});
+
+export const resendRegisterOtp = asyncHandler(async (req, res) => {
+  const { email } = req.body;
+  const result = await resendRegistrationOtp({ email });
+  return res.status(200).json({
+    success: true,
+    data: result,
+    message: `A new verification code has been sent to ${result.email}`,
+  });
+});
+
+export const verifyRegisterOtp = asyncHandler(async (req, res) => {
+  const { email, otp } = req.body;
+  const user = await verifyRegistrationOtp({ email, otp });
+  return res.status(201).json({
+    success: true,
+    data: { token: signToken(user), user: publicUser(user) },
+    message: 'Email verified and account created successfully',
   });
 });
 
@@ -118,11 +153,23 @@ export const updateProfile = asyncHandler(async (req, res) => {
 
 export const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
-  const user = await User.findByEmail((await User.findById(req.user.id)).email);
-  const valid = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!currentPassword || !newPassword) {
+    throw new AppError('Current password and new password are required', 400);
+  }
+  if (String(newPassword).length < 8 || String(newPassword).length > 72) {
+    throw new AppError('New password must be between 8 and 72 characters', 400);
+  }
+
+  const account = await User.findById(req.user.id);
+  const user = account ? await User.findByEmail(account.email) : null;
+  if (!user || !user.is_active) {
+    throw new AppError('Account not found or inactive', 401);
+  }
+
+  const valid = await bcrypt.compare(String(currentPassword), user.password_hash);
   if (!valid) throw new AppError('Current password is incorrect', 400);
 
-  const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  const passwordHash = await bcrypt.hash(String(newPassword), BCRYPT_ROUNDS);
   await User.updatePassword(req.user.id, passwordHash);
   res.json({ success: true, message: 'Password updated successfully' });
 });

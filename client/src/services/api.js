@@ -4,7 +4,13 @@ function resolveApiBase() {
   // If running in browser on unified custom domain or Vercel, use relative same-origin /api
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
-    if (host === 'majesticblazer.com' || host === 'www.majesticblazer.com' || host.includes('vercel.app')) {
+    if (
+      host === 'majesticblazer.com' ||
+      host === 'www.majesticblazer.com' ||
+      host === 'majesticblazer.in' ||
+      host === 'www.majesticblazer.in' ||
+      host.includes('vercel.app')
+    ) {
       return '/api';
     }
   }

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, NavLink, Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { LogOut, AlertCircle, X } from 'lucide-react';
+import { LogOut, AlertCircle, X, Menu } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import logo from '../assets/majestic-blazer-logo.jpeg';
 import AdminHeader from './AdminHeader';
@@ -32,6 +32,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const sidebarRef = useRef(null);
   const hamburgerBtnRef = useRef(null);
+  const floatingMenuBtnRef = useRef(null);
   const closeDrawerBtnRef = useRef(null);
   const cancelBtnRef = useRef(null);
   const signOutTriggerRef = useRef(null);
@@ -39,7 +40,10 @@ export default function AdminLayout() {
   const closeMobileMenu = useCallback((restoreFocus = false) => {
     setMobileMenuOpen(false);
     if (restoreFocus) {
-      requestAnimationFrame(() => hamburgerBtnRef.current?.focus());
+      requestAnimationFrame(() => {
+        if (floatingMenuBtnRef.current) floatingMenuBtnRef.current.focus();
+        else hamburgerBtnRef.current?.focus();
+      });
     }
   }, []);
 
@@ -129,6 +133,18 @@ export default function AdminLayout() {
           aria-hidden="true"
         />
       )}
+
+      <button
+        ref={floatingMenuBtnRef}
+        type="button"
+        className={`${styles.floatingMenuBtn} ${mobileMenuOpen ? styles.floatingMenuBtnOpen : ''}`}
+        onClick={() => setMobileMenuOpen((prev) => !prev)}
+        aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        aria-expanded={mobileMenuOpen}
+        aria-controls="admin-navigation-drawer"
+      >
+        {mobileMenuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+      </button>
 
       <aside
         ref={sidebarRef}

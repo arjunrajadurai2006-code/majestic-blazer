@@ -2,7 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { 
   ChevronDown, ExternalLink, LogOut, Settings, LayoutDashboard, 
-  AlertCircle, Menu
+  AlertCircle, Menu, X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { CUSTOMER_APP_URL } from '../config/urls';
@@ -84,7 +84,7 @@ export default function AdminHeader({ mobileMenuOpen = false, onToggleMobileNav,
             aria-controls="admin-navigation-drawer"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
           >
-            <Menu size={22} aria-hidden="true" />
+            {mobileMenuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
           </button>
 
           <Link to="/" title="Atelier Dashboard" className={styles.mobileLogoLink}>
@@ -132,7 +132,7 @@ export default function AdminHeader({ mobileMenuOpen = false, onToggleMobileNav,
               <div className={styles.dropdownMenu} role="menu">
                 <div className={styles.menuHeader}>
                   <div className={styles.menuHeaderName}>{admin?.fullName || 'Atelier Admin'}</div>
-                  <div className={styles.menuHeaderEmail}>{admin?.email || 'admin@majesticblazer.com'}</div>
+                  <div className={styles.menuHeaderEmail}>{admin?.email || 'majesticblazer04@gmail.com'}</div>
                   <span className={styles.menuRoleBadge}>Master Access</span>
                 </div>
 

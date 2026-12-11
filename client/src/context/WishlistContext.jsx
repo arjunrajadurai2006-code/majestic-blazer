@@ -1,54 +1,31 @@
-import { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
-import { api } from '../services/api';
+import { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { api, tokenStore } from '../services/api';
 import { useAuth } from './AuthContext';
 
 const WishlistContext = createContext(null);
-const WISHLIST_LOCAL_KEY = 'mb_wishlist_ids';
-const WISHLIST_ITEMS_KEY = 'mb_wishlist_items';
+const LEGACY_WISHLIST_LOCAL_KEY = 'mb_wishlist_ids';
+const LEGACY_WISHLIST_ITEMS_KEY = 'mb_wishlist_items';
 
 export function WishlistProvider({ children }) {
   const { user } = useAuth();
-  const [wishlistIds, setWishlistIds] = useState(() => {
-    try {
-      const saved = localStorage.getItem(WISHLIST_LOCAL_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const userId = user?.id ?? null;
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
 
-  const [wishlistItems, setWishlistItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem(WISHLIST_ITEMS_KEY);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
+  const [wishlistIds, setWishlistIds] = useState([]);
+  const [wishlistItems, setWishlistItems] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(WISHLIST_LOCAL_KEY, JSON.stringify(wishlistIds));
-    } catch (e) {
-      console.error('Failed to save wishlist IDs to localStorage', e);
-    }
-  }, [wishlistIds]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(WISHLIST_ITEMS_KEY, JSON.stringify(wishlistItems));
-    } catch (e) {
-      console.error('Failed to save wishlist items to localStorage', e);
-    }
-  }, [wishlistItems]);
-
-  const loadWishlist = useCallback(async () => {
-    if (!user) return;
+  const loadWishlist = useCallback(async (overrideUserId = null) => {
+    const activeUserId = overrideUserId || userIdRef.current;
+    if (!activeUserId && !tokenStore.get()) return;
     setLoading(true);
     try {
       const res = await api.get('/wishlist');
+      // Prevent stale response from populating state if user logged out or switched accounts mid-flight
+      if (!tokenStore.get() || (userIdRef.current && activeUserId && userIdRef.current !== activeUserId)) {
+        return;
+      }
       const backendItems = res.data || [];
       setWishlistItems(backendItems);
       setWishlistIds(backendItems.map((i) => i.product_id || i.id));
@@ -57,15 +34,29 @@ export function WishlistProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, []);
 
   useEffect(() => {
-    if (user) {
-      loadWishlist();
+    try {
+      localStorage.removeItem(LEGACY_WISHLIST_LOCAL_KEY);
+      localStorage.removeItem(LEGACY_WISHLIST_ITEMS_KEY);
+    } catch {
+      // ignore storage errors
     }
-  }, [user, loadWishlist]);
+
+    // Always clear previous user's wishlist immediately on auth state change
+    setWishlistIds([]);
+    setWishlistItems([]);
+
+    if (userId) {
+      loadWishlist(userId);
+    } else {
+      setLoading(false);
+    }
+  }, [userId, loadWishlist]);
 
   const toggleWishlist = useCallback(async (product) => {
+    if (!userIdRef.current || !tokenStore.get()) return;
     const productId = product?.id || product?.product_id;
     if (!productId) return;
 
@@ -73,9 +64,7 @@ export function WishlistProvider({ children }) {
     if (isPresent) {
       setWishlistIds((prev) => prev.filter((id) => id !== productId));
       setWishlistItems((prev) => prev.filter((i) => (i.product_id || i.id) !== productId));
-      if (user) {
-        await api.delete(`/wishlist/${productId}`).catch(() => {});
-      }
+      await api.delete(`/wishlist/${productId}`).catch(() => {});
     } else {
       setWishlistIds((prev) => [...new Set([...prev, productId])]);
       const newItem = {
@@ -91,11 +80,9 @@ export function WishlistProvider({ children }) {
         const filtered = prev.filter((i) => (i.product_id || i.id) !== productId);
         return [...filtered, newItem];
       });
-      if (user) {
-        await api.post('/wishlist', { productId }).catch(() => {});
-      }
+      await api.post('/wishlist', { productId }).catch(() => {});
     }
-  }, [user, wishlistIds]);
+  }, [wishlistIds]);
 
   const isWishlisted = useCallback((productId) => wishlistIds.includes(productId), [wishlistIds]);
 

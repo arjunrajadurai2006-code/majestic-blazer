@@ -4,7 +4,7 @@ import { Heart, Eye, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { savePendingGuestAction } from '../../services/guestAction';
-import { getResponsiveWebpSrcSet, FALLBACK_PRODUCT_IMAGE, handleImageError } from '../../utils/responsiveImage';
+import { getResponsiveWebpSrcSet, FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../../utils/responsiveImage';
 import styles from './ProductCard.module.css';
 
 function ProductCard({ product, onQuickView }) {
@@ -41,7 +41,7 @@ function ProductCard({ product, onQuickView }) {
     if (onQuickView) onQuickView(product);
   };
 
-  const imageSrc = product.image_url || product.images?.[0]?.url || FALLBACK_PRODUCT_IMAGE;
+  const imageSrc = resolveMediaUrl(product.image_url || product.images?.[0]?.url || FALLBACK_PRODUCT_IMAGE);
   const imageSrcSet = getResponsiveWebpSrcSet(imageSrc);
 
   return (

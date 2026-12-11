@@ -104,7 +104,7 @@ export const executePendingGuestAction = async ({
 
       // Refresh frontend wishlist state and badge counters
       if (typeof loadWishlist === 'function') {
-        await loadWishlist();
+        await loadWishlist(user.id);
       }
 
       success('Saved to your bespoke wishlist.');
@@ -155,7 +155,7 @@ export const executePendingGuestAction = async ({
 
       // Add to cart with trusted backend product and variant data
       if (typeof addToCart === 'function') {
-        const result = addToCart(product, variant, qtyToAdd);
+        const result = addToCart(product, variant, qtyToAdd, user.id);
         if (result?.updated) {
           success(`Updated quantity of "${product.name} (Size: ${variant.size})" to ${result.quantity} in your bag.`);
         } else {

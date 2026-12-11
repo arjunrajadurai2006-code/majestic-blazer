@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import * as ctrl from '../controllers/authController.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
-import { loginRules, registerRules } from '../validators/authValidators.js';
+import { loginRules, registerRules, resendOtpRules, verifyOtpRules } from '../validators/authValidators.js';
 
 const router = Router();
 const authLimiter = rateLimit({
@@ -23,12 +23,16 @@ const authLimiter = rateLimit({
 });
 
 router.post('/register', authLimiter, validate(registerRules), ctrl.register);
+router.post('/register/request-otp', authLimiter, validate(registerRules), ctrl.requestRegisterOtp);
+router.post('/register/resend-otp', authLimiter, validate(resendOtpRules), ctrl.resendRegisterOtp);
+router.post('/register/verify-otp', authLimiter, validate(verifyOtpRules), ctrl.verifyRegisterOtp);
 router.post('/login', authLimiter, validate(loginRules), ctrl.login);
 router.post('/admin/login', authLimiter, validate(loginRules), ctrl.adminLogin);
 router.post('/logout', ctrl.logout);
 router.get('/me', authenticate, ctrl.me);
 router.put('/profile', authenticate, ctrl.updateProfile);
 router.put('/password', authenticate, ctrl.changePassword);
+router.put('/admin/password', authenticate, authorize('admin'), ctrl.changePassword);
 router.post('/forgot-password', authLimiter, ctrl.forgotPassword);
 router.post('/reset-password', authLimiter, ctrl.resetPassword);
 

@@ -4,7 +4,7 @@ import { Trash2, ArrowRight, Shield, Tag, Check, ShoppingBag } from 'lucide-reac
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { useDocumentSeo } from '../utils/seo';
-import { FALLBACK_PRODUCT_IMAGE, handleImageError } from '../utils/responsiveImage';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../utils/responsiveImage';
 import styles from './Cart.module.css';
 
 export default function Cart() {
@@ -84,7 +84,7 @@ export default function Cart() {
               <div className={styles.itemsGroup}>
                 {buyItems.map((item) => (
                   <div key={item.key} className={styles.itemRow}>
-                    <img src={item.imageUrl || FALLBACK_PRODUCT_IMAGE} alt={item.name} className={styles.itemImg} loading="lazy" decoding="async" width="80" height="100" onError={handleImageError} />
+                    <img src={resolveMediaUrl(item.imageUrl || FALLBACK_PRODUCT_IMAGE)} alt={item.name} className={styles.itemImg} loading="lazy" decoding="async" width="80" height="100" onError={handleImageError} />
                     <div className={styles.itemDetails}>
                       <Link to={`/products/${item.slug}`} className={styles.itemName}>{item.name}</Link>
                       <div className={styles.itemMeta}>

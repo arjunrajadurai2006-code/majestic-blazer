@@ -137,7 +137,7 @@ export default function Customers() {
                     <div style={{ fontSize: '0.75rem', color: '#666666' }}>ID: #{c.id}</div>
                   </td>
                   <td>
-                    <div style={{ fontSize: '0.85rem', color: '#111111' }}>{c.email}</div>
+                    <div style={{ fontSize: '0.85rem', color: '#111111' }}>{c.email || 'Walk-in (No email)'}</div>
                     <div style={{ fontSize: '0.75rem', color: '#666666' }}>{c.phone || 'No phone recorded'}</div>
                   </td>
                   <td style={{ color: '#666666', fontSize: '0.85rem' }}>
@@ -214,7 +214,7 @@ export default function Customers() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', background: '#F7F7F7', padding: '1rem', borderRadius: '4px', border: '1px solid #E5E5E5', marginBottom: '1.25rem' }}>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#666666', textTransform: 'uppercase' }}>Email</span>
-                <div style={{ color: '#111111', fontSize: '0.9rem' }}>{selectedCustomer.email}</div>
+                <div style={{ color: '#111111', fontSize: '0.9rem' }}>{selectedCustomer.email || 'Walk-in (No email)'}</div>
               </div>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#666666', textTransform: 'uppercase' }}>Phone</span>
