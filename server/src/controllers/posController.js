@@ -113,13 +113,14 @@ export const listCustomers = asyncHandler(async (req, res) => {
 
 export const registerCustomer = asyncHandler(async (req, res) => {
   const fullName = String(req.body?.fullName || '').trim();
-  const email = String(req.body?.email || '').trim().toLowerCase();
+  const rawEmail = req.body?.email;
+  const email = rawEmail && String(rawEmail).trim() ? String(rawEmail).trim().toLowerCase() : null;
   const phone = String(req.body?.phone || '').trim();
 
   if (fullName.length < 2) {
     throw new AppError('Customer full name must be at least 2 characters', 400);
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new AppError('Please provide a valid customer email address', 400);
   }
   const phoneDigits = phone.replace(/\D/g, '');
@@ -127,9 +128,11 @@ export const registerCustomer = asyncHandler(async (req, res) => {
     throw new AppError('Please provide a valid 10-15 digit customer phone number', 400);
   }
 
-  const { rows: dupEmail } = await pool.query('SELECT id FROM users WHERE email = $1 LIMIT 1', [email]);
-  if (dupEmail.length) {
-    throw new AppError('A customer with this email address already exists', 409);
+  if (email) {
+    const { rows: dupEmail } = await pool.query('SELECT id FROM users WHERE email = $1 LIMIT 1', [email]);
+    if (dupEmail.length) {
+      throw new AppError('A customer with this email address already exists', 409);
+    }
   }
 
   const { rows: dupPhone } = await pool.query(

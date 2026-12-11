@@ -15,6 +15,9 @@ export const createRazorpayOrder = async ({
   amount: manualAmount = null,
   receipt: customReceipt = null,
 }) => {
+  if (!env.razorpay.enabled) {
+    throw new AppError('Online payments are currently unavailable. Please choose Cash on Delivery or Boutique Collection.', 503);
+  }
   let payableAmount = 0;
   let receipt = customReceipt;
   let targetOrder = null;

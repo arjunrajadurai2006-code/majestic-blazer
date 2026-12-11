@@ -27,6 +27,8 @@ export default function Profile() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
 
   // Address fields
   const [addresses, setAddresses] = useState([]);
@@ -49,8 +51,10 @@ export default function Profile() {
   };
 
   useEffect(() => {
-    loadAddresses();
-  }, []);
+    if (user?.role !== 'admin') {
+      loadAddresses();
+    }
+  }, [user?.role]);
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
@@ -67,18 +71,34 @@ export default function Profile() {
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
+    setPasswordError('');
+    setPasswordSuccess('');
+
+    if (!currentPassword || !newPassword) {
+      const msg = 'Please enter both your current password and a new password';
+      setPasswordError(msg);
+      toastError(msg);
+      return;
+    }
     if (newPassword.length < 8) {
-      toastError('New password must be at least 8 characters long');
+      const msg = 'New password must be at least 8 characters long';
+      setPasswordError(msg);
+      toastError(msg);
       return;
     }
     setUpdatingPassword(true);
     try {
-      await api.put('/auth/password', { currentPassword, newPassword });
+      const endpoint = user?.role === 'admin' ? '/auth/admin/password' : '/auth/password';
+      await api.put(endpoint, { currentPassword, newPassword });
+      const okMsg = 'Password changed successfully. Use your new password on your next sign in.';
+      setPasswordSuccess(okMsg);
       success('Password changed successfully');
       setCurrentPassword('');
       setNewPassword('');
     } catch (err) {
-      toastError(err.message || 'Failed to change password');
+      const msg = err.message || 'Failed to change password';
+      setPasswordError(msg);
+      toastError(msg);
     } finally {
       setUpdatingPassword(false);
     }
@@ -192,13 +212,24 @@ export default function Profile() {
 
           <section className={styles.card}>
             <h2>Security & Password</h2>
-            <form onSubmit={handleChangePassword} className={styles.form}>
+            {passwordError && (
+              <div role="alert" style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', padding: '10px 12px', borderRadius: '4px', fontSize: '0.84rem', marginBottom: '12px' }}>
+                {passwordError}
+              </div>
+            )}
+            {passwordSuccess && (
+              <div role="status" style={{ background: '#ECFDF5', border: '1px solid #A7F3D0', color: '#065F46', padding: '10px 12px', borderRadius: '4px', fontSize: '0.84rem', marginBottom: '12px' }}>
+                {passwordSuccess}
+              </div>
+            )}
+            <form onSubmit={handleChangePassword} className={styles.form} noValidate>
               <div className={styles.formGroup}>
                 <label>Current Password</label>
                 <input
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
                   required
                 />
               </div>
@@ -209,6 +240,8 @@ export default function Profile() {
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={8}
                   required
                 />
               </div>
@@ -220,7 +253,8 @@ export default function Profile() {
           </section>
         </div>
 
-        {/* Address Book */}
+        {/* Address Book (Customer accounts only) */}
+        {user?.role !== 'admin' && (
         <aside className={styles.rightCol}>
           <section className={styles.card}>
             <div className={styles.cardHeader}>
@@ -317,6 +351,7 @@ export default function Profile() {
             </div>
           </section>
         </aside>
+        )}
       </div>
     </div>
   );

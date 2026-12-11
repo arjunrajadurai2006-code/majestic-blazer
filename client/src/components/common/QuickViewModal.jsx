@@ -7,7 +7,7 @@ import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useToast } from '../../context/ToastContext';
 import { savePendingGuestAction } from '../../services/guestAction';
-import { FALLBACK_PRODUCT_IMAGE, handleImageError } from '../../utils/responsiveImage';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../../utils/responsiveImage';
 import styles from './QuickViewModal.module.css';
 
 export default function QuickViewModal({ productSummary, isOpen, onClose }) {
@@ -148,9 +148,10 @@ export default function QuickViewModal({ productSummary, isOpen, onClose }) {
     );
   };
 
-  const images = currentProduct.images && currentProduct.images.length > 0
+  const images = (currentProduct.images && currentProduct.images.length > 0
     ? currentProduct.images
-    : [{ id: 'primary', url: currentProduct.image_url || '/assets/products/imperial-navy-velvet-front.webp' }];
+    : [{ id: 'primary', url: currentProduct.image_url || '/assets/products/imperial-navy-velvet-front.webp' }])
+    .map((img) => ({ ...img, url: resolveMediaUrl(img.url) }));
 
   return (
     <div className={styles.overlay} onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="quickview-title">
@@ -170,7 +171,7 @@ export default function QuickViewModal({ productSummary, isOpen, onClose }) {
           <div className={styles.galleryCol}>
             <div className={styles.mainImageWrap}>
               <img
-                src={selectedImage || currentProduct.image_url || images[0]?.url || FALLBACK_PRODUCT_IMAGE}
+                src={resolveMediaUrl(selectedImage || currentProduct.image_url || images[0]?.url || FALLBACK_PRODUCT_IMAGE)}
                 alt={currentProduct.name}
                 className={styles.mainImage}
                 width="600"

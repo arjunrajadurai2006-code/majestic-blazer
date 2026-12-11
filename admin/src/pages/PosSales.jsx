@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Store,
   Search,
@@ -15,7 +15,7 @@ import {
   History,
   X,
 } from 'lucide-react';
-import { api, getApiUrl } from '../services/api';
+import { api, getApiUrl, resolveMediaUrl } from '../services/api';
 import ThermalReceiptModal from '../components/ThermalReceiptModal';
 import shared from '../styles/adminShared.module.css';
 import styles from './PosSales.module.css';
@@ -44,7 +44,7 @@ export default function PosSales() {
   const [customerSearch, setCustomerSearch] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [showNewCustomer, setShowNewCustomer] = useState(false);
-  const [newCustomer, setNewCustomer] = useState({ fullName: '', email: '', phone: '' });
+  const [newCustomer, setNewCustomer] = useState({ fullName: '', phone: '' });
   const [registeringCustomer, setRegisteringCustomer] = useState(false);
 
   // Cart & pricing state
@@ -74,6 +74,66 @@ export default function PosSales() {
   const [selectedHistorySale, setSelectedHistorySale] = useState(null);
   const [thermalOrderId, setThermalOrderId] = useState(null);
   const [invoicePreviewRef, setInvoicePreviewRef] = useState(null);
+  const [invoicePreviewUrl, setInvoicePreviewUrl] = useState('');
+  const [invoicePreviewLoading, setInvoicePreviewLoading] = useState(false);
+  const [invoicePreviewError, setInvoicePreviewError] = useState('');
+  const invoiceIframeRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    if (!invoicePreviewRef) {
+      setInvoicePreviewUrl('');
+      setInvoicePreviewError('');
+      setInvoicePreviewLoading(false);
+      return () => {};
+    }
+
+    async function loadPreview() {
+      setInvoicePreviewLoading(true);
+      setInvoicePreviewError('');
+      setInvoicePreviewUrl('');
+      try {
+        const { blobUrl } = await api.fetchBlob(
+          `/invoices/${encodeURIComponent(invoicePreviewRef)}/pdf?type=invoice`,
+          `Majestic-Blazer-Invoice-${invoicePreviewRef}.pdf`
+        );
+        if (!active) {
+          window.URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        objectUrl = blobUrl;
+        setInvoicePreviewUrl(blobUrl);
+      } catch (err) {
+        if (active) {
+          setInvoicePreviewError(err.message || 'Authentication required to preview invoice.');
+        }
+      } finally {
+        if (active) setInvoicePreviewLoading(false);
+      }
+    }
+
+    loadPreview();
+    return () => {
+      active = false;
+      if (objectUrl) window.URL.revokeObjectURL(objectUrl);
+    };
+  }, [invoicePreviewRef]);
+
+  const handleDownloadInvoicePdf = async (invoiceNumber) => {
+    if (!invoiceNumber) return;
+    try {
+      setError('');
+      await api.download(
+        `/invoices/${encodeURIComponent(invoiceNumber)}/pdf?type=invoice`,
+        `Majestic-Blazer-Invoice-${invoiceNumber}.pdf`
+      );
+    } catch (err) {
+      const msg = err.message || 'Failed to download invoice PDF';
+      if (invoicePreviewRef) setInvoicePreviewError(msg);
+      else setError(msg);
+    }
+  };
 
   const loadProducts = useCallback(async (q = '') => {
     try {
@@ -145,7 +205,7 @@ export default function PosSales() {
       const res = await api.post('/pos/customers', newCustomer);
       setSelectedCustomer(res.data);
       setShowNewCustomer(false);
-      setNewCustomer({ fullName: '', email: '', phone: '' });
+      setNewCustomer({ fullName: '', phone: '' });
       setSuccessMsg(`Registered and selected customer: ${res.data.full_name}`);
       loadCustomers(customerSearch);
     } catch (err) {
@@ -367,15 +427,13 @@ export default function PosSales() {
             >
               <Receipt size={14} /> Thermal Receipt
             </button>
-            <a
-              href={getApiUrl(`/invoices/${completedSale.invoice?.invoice_number}/pdf?type=invoice`)}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
               className={shared.btnSecondary}
-              style={{ textDecoration: 'none' }}
+              onClick={() => handleDownloadInvoicePdf(completedSale.invoice?.invoice_number)}
             >
               <Download size={14} /> Download PDF
-            </a>
+            </button>
             <button
               type="button"
               className={shared.btnSecondary}
@@ -429,10 +487,15 @@ export default function PosSales() {
                   return (
                     <div key={p.id} className={styles.productCard}>
                       <img
-                        src={p.image_url || FALLBACK_IMG}
+                        src={resolveMediaUrl(p.image_url || FALLBACK_IMG)}
                         alt={p.name}
                         className={styles.productThumb}
-                        onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }}
+                        onError={(e) => {
+                          if (!e.currentTarget.dataset.fb) {
+                            e.currentTarget.dataset.fb = '1';
+                            e.currentTarget.src = FALLBACK_IMG;
+                          }
+                        }}
                       />
                       <div className={styles.productName}>{p.name}</div>
                       <div className={styles.productMeta}>
@@ -506,13 +569,6 @@ export default function PosSales() {
                     onChange={(e) => setNewCustomer((prev) => ({ ...prev, fullName: e.target.value }))}
                   />
                   <input
-                    type="email"
-                    className={shared.input}
-                    placeholder="Email Address *"
-                    value={newCustomer.email}
-                    onChange={(e) => setNewCustomer((prev) => ({ ...prev, email: e.target.value }))}
-                  />
-                  <input
                     type="tel"
                     className={shared.input}
                     placeholder="Phone Number (10-15 digits) *"
@@ -537,7 +593,7 @@ export default function PosSales() {
                           <UserCheck size={14} /> {selectedCustomer.full_name}
                         </div>
                         <div style={{ color: '#cccccc', fontSize: '0.76rem' }}>
-                          {selectedCustomer.phone || 'No phone'} • {selectedCustomer.email}
+                          {selectedCustomer.phone || 'No phone'}{selectedCustomer.email ? ` • ${selectedCustomer.email}` : ''}
                         </div>
                       </div>
                       <button
@@ -574,7 +630,7 @@ export default function PosSales() {
                         >
                           <div>
                             <div style={{ fontWeight: 600, color: '#111' }}>{c.full_name}</div>
-                            <div style={{ color: '#666', fontSize: '0.75rem' }}>{c.phone || '—'} • {c.email}</div>
+                            <div style={{ color: '#666', fontSize: '0.75rem' }}>{c.phone || '—'}{c.email ? ` • ${c.email}` : ''}</div>
                           </div>
                           <span style={{ fontSize: '0.74rem', color: '#555' }}>Select</span>
                         </button>
@@ -818,15 +874,14 @@ export default function PosSales() {
                               <button type="button" className={shared.btnSecondary} style={{ padding: '5px 8px', fontSize: '0.75rem' }} onClick={() => setInvoicePreviewRef(sale.invoice_number)}>
                                 <Printer size={13} /> Invoice
                               </button>
-                              <a
-                                href={getApiUrl(`/invoices/${sale.invoice_number}/pdf?type=invoice`)}
-                                target="_blank"
-                                rel="noopener noreferrer"
+                              <button
+                                type="button"
                                 className={shared.btnSecondary}
-                                style={{ padding: '5px 8px', fontSize: '0.75rem', textDecoration: 'none' }}
+                                style={{ padding: '5px 8px', fontSize: '0.75rem' }}
+                                onClick={() => handleDownloadInvoicePdf(sale.invoice_number)}
                               >
                                 <Download size={13} /> PDF
-                              </a>
+                              </button>
                             </>
                           )}
                         </div>
@@ -849,7 +904,7 @@ export default function PosSales() {
               <button type="button" className={shared.closeBtn} onClick={() => setSelectedHistorySale(null)}>&times;</button>
             </div>
             <p style={{ fontSize: '0.88rem', marginBottom: '0.5rem' }}>
-              <strong>Customer:</strong> {selectedHistorySale.customer_name} ({selectedHistorySale.customer_phone} • {selectedHistorySale.customer_email})
+              <strong>Customer:</strong> {selectedHistorySale.customer_name} ({selectedHistorySale.customer_phone}{selectedHistorySale.customer_email ? ` • ${selectedHistorySale.customer_email}` : ''})
             </p>
             <p style={{ fontSize: '0.88rem', marginBottom: '0.5rem' }}>
               <strong>Invoice:</strong> {selectedHistorySale.invoice_number} | <strong>Payment:</strong> {selectedHistorySale.payment_method} ({selectedHistorySale.payment_status})
@@ -890,23 +945,40 @@ export default function PosSales() {
             <div className={shared.modalHeader}>
               <h2>A4 Invoice — {invoicePreviewRef}</h2>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <a
-                  href={getApiUrl(`/invoices/${invoicePreviewRef}/pdf?type=invoice`)}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                {invoicePreviewUrl && (
+                  <button
+                    type="button"
+                    className={shared.btnSecondary}
+                    onClick={() => invoiceIframeRef.current?.contentWindow?.print()}
+                  >
+                    <Printer size={14} /> Print A4
+                  </button>
+                )}
+                <button
+                  type="button"
                   className={shared.btnPrimary}
-                  style={{ textDecoration: 'none' }}
+                  onClick={() => handleDownloadInvoicePdf(invoicePreviewRef)}
+                  disabled={invoicePreviewLoading}
                 >
                   <Download size={14} /> Download / Print A4 PDF
-                </a>
+                </button>
                 <button type="button" className={shared.closeBtn} onClick={() => setInvoicePreviewRef(null)}>&times;</button>
               </div>
             </div>
-            <iframe
-              title={`Invoice ${invoicePreviewRef}`}
-              src={getApiUrl(`/invoices/${invoicePreviewRef}/pdf?type=invoice`)}
-              style={{ width: '100%', height: '65vh', border: '1px solid #e5e7eb', borderRadius: '6px' }}
-            />
+            {invoicePreviewLoading ? (
+              <div style={{ padding: '3rem', textAlign: 'center', color: '#555' }}>Loading authenticated A4 invoice preview...</div>
+            ) : invoicePreviewError ? (
+              <div className={`${shared.badge} ${shared.badgeDanger}`} style={{ display: 'block', padding: '14px 16px', margin: '1rem 0' }}>
+                {invoicePreviewError}
+              </div>
+            ) : invoicePreviewUrl ? (
+              <iframe
+                ref={invoiceIframeRef}
+                title={`Invoice ${invoicePreviewRef}`}
+                src={invoicePreviewUrl}
+                style={{ width: '100%', height: '65vh', border: '1px solid #e5e7eb', borderRadius: '6px' }}
+              />
+            ) : null}
           </div>
         </div>
       )}

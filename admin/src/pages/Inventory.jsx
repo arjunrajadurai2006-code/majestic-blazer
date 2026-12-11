@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Search, AlertTriangle, CheckCircle, RefreshCw, Layers } from 'lucide-react';
-import { api } from '../services/api';
+import { api, resolveMediaUrl } from '../services/api';
 import styles from '../styles/adminShared.module.css';
 
 export default function Inventory() {
@@ -140,7 +140,7 @@ export default function Inventory() {
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <img
-                          src={item.image_url || '/assets/products/imperial-navy-velvet-front.webp'}
+                          src={resolveMediaUrl(item.image_url || '/assets/products/imperial-navy-velvet-front.webp')}
                           alt={item.product_name}
                           loading="lazy"
                           width="38"

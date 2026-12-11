@@ -1,6 +1,7 @@
 import { pool } from '../config/db.js';
 import { AppError } from '../utils/AppError.js';
 import * as Reservation from './reservationModel.js';
+import { sendOrderShippedEmail } from '../services/emailService.js';
 import { ORDER_STATUSES, PERMITTED_STATUS_TRANSITIONS } from '../validators/orderValidators.js';
 
 export const create = async (userId, {
@@ -439,6 +440,13 @@ export const updateStatus = async (
     }
 
     if (!isOuterClient) await client.query('COMMIT');
+
+    if (order.status === 'confirmed' && targetStatus === 'shipped') {
+      sendOrderShippedEmail(updated[0].id).catch((err) => {
+        console.error('Order shipped email failed:', err.message);
+      });
+    }
+
     return updated[0];
   } catch (err) {
     if (!isOuterClient) await client.query('ROLLBACK');

@@ -178,9 +178,8 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
                 <div className={styles.brandName}>{data.business?.name || 'MAJESTIC BLAZER'}</div>
                 <div className={styles.tagline}>{data.business?.tagline || 'STYLE THAT SPEAKS'}</div>
                 <div className={styles.addressText}>{data.business?.address}</div>
-                <div className={styles.contactText}>
-                  Phone: {data.business?.phone} | {data.business?.email}
-                </div>
+                <div className={styles.contactText}>Phone: {data.business?.phone}</div>
+                <div className={styles.contactText}>Email: {data.business?.email}</div>
               </div>
 
               <div className={styles.dashedDivider} />
@@ -201,7 +200,7 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
                   <span className={styles.metaValue}>{data.invoice?.date}</span>
                 </div>
                 <div className={styles.metaRow}>
-                  <span className={styles.metaLabel}>Customer:</span>
+                  <span className={styles.metaLabel}>Bill To:</span>
                   <span className={styles.metaValue}>{data.invoice?.customerName}</span>
                 </div>
                 {data.invoice?.customerPhone && data.invoice.customerPhone !== 'N/A' && (
@@ -230,7 +229,7 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
                     <tr key={idx}>
                       <td className={styles.colNum}>{item.index || idx + 1}</td>
                       <td className={styles.colItem}>
-                        {item.name}
+                        <span className={styles.itemName}>{item.name}</span>
                         {item.size && <span className={styles.itemVariant}>Size: {item.size}</span>}
                       </td>
                       <td className={styles.colQty}>{item.quantity}</td>
@@ -246,27 +245,27 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
               {/* 4. PAYMENT SUMMARY */}
               <div className={styles.summarySection}>
                 <div className={styles.summaryRow}>
-                  <span>Subtotal:</span>
-                  <span>{formatCurrency(data.financials?.subtotal)}</span>
+                  <span className={styles.summaryLabel}>Subtotal:</span>
+                  <span className={styles.summaryValue}>{formatCurrency(data.financials?.subtotal)}</span>
                 </div>
                 {Number(data.financials?.discount || 0) > 0 && (
                   <div className={styles.summaryRow}>
-                    <span>Discount:</span>
-                    <span>- {formatCurrency(data.financials?.discount)}</span>
+                    <span className={styles.summaryLabel}>Discount:</span>
+                    <span className={styles.summaryValue}>- {formatCurrency(data.financials?.discount)}</span>
                   </div>
                 )}
                 <div className={styles.summaryRow}>
-                  <span>Taxable Amount:</span>
-                  <span>{formatCurrency(data.financials?.taxableAmount)}</span>
+                  <span className={styles.summaryLabel}>Taxable Amount:</span>
+                  <span className={styles.summaryValue}>{formatCurrency(data.financials?.taxableAmount)}</span>
                 </div>
                 {Number(data.financials?.tax || 0) > 0 && (
                   <div className={styles.summaryRow}>
-                    <span>GST / Tax:</span>
-                    <span>{formatCurrency(data.financials?.tax)}</span>
+                    <span className={styles.summaryLabel}>GST / Tax:</span>
+                    <span className={styles.summaryValue}>{formatCurrency(data.financials?.tax)}</span>
                   </div>
                 )}
                 <div className={styles.totalRow}>
-                  <span>TOTAL:</span>
+                  <span>Total:</span>
                   <span>{formatCurrency(data.financials?.total)}</span>
                 </div>
               </div>
@@ -274,25 +273,37 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
               <div className={styles.dashedDivider} />
 
               {/* 5. PAYMENT BREAKDOWN */}
-              <div className={styles.paymentBreakdown}>
-                <div className={styles.summaryRow}>
-                  <span>Payment:</span>
-                  <span>
-                    {String(data.paymentInfo?.provider || 'N/A').toUpperCase()} (
-                    {String(data.paymentInfo?.status || 'pending').toUpperCase()})
-                  </span>
-                </div>
-                <div className={styles.receivedRow}>
-                  <span>Amount Received:</span>
-                  <span>{formatCurrency(data.financials?.amountReceived)}</span>
-                </div>
-                <div className={styles.balanceRow}>
-                  <span>Balance Amount:</span>
-                  <span className={styles.balanceHighlight}>
-                    {formatCurrency(data.financials?.balanceAmount)}
-                  </span>
-                </div>
-              </div>
+              {(() => {
+                const payStatus = String(data.paymentInfo?.status || 'pending').toUpperCase();
+                const payMethod = String(data.paymentInfo?.provider || 'N/A').toUpperCase();
+                const isPaid = payStatus === 'PAID';
+                return (
+                  <div className={styles.paymentBreakdown}>
+                    <div className={styles.paymentBanner}>
+                      <div className={styles.paymentMethodCol}>
+                        <span className={styles.paymentCaption}>PAYMENT METHOD</span>
+                        <span className={styles.paymentMethodValue}>{payMethod}</span>
+                      </div>
+                      <div className={styles.paymentStatusCol}>
+                        <span className={styles.paymentCaption}>STATUS</span>
+                        <span className={isPaid ? styles.statusBadgePaid : styles.statusBadgeOther}>
+                          {payStatus}
+                        </span>
+                      </div>
+                    </div>
+                    <div className={styles.receivedRow}>
+                      <span>Received:</span>
+                      <span>{formatCurrency(data.financials?.amountReceived)}</span>
+                    </div>
+                    <div className={styles.balanceRow}>
+                      <span>Balance Amount:</span>
+                      <span className={styles.balanceHighlight}>
+                        {formatCurrency(data.financials?.balanceAmount)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className={styles.dashedDivider} />
 
@@ -308,7 +319,19 @@ export default function ThermalReceiptModal({ orderId, lookupType = 'order', onC
 
               <div className={styles.dashedDivider} />
 
-              {/* 7. FOOTER */}
+              {/* 7. QR CODE & FOOTER */}
+              {data.qrCodeDataUrl && (
+                <div className={styles.qrSection}>
+                  <img
+                    src={data.qrCodeDataUrl}
+                    alt={`Receipt QR Code for ${data.invoice?.invoiceNumber || 'Invoice'}`}
+                    className={styles.qrImage}
+                    width="96"
+                    height="96"
+                  />
+                </div>
+              )}
+
               <div className={styles.footerSection}>
                 <div className={styles.thankYouText}>{data.footer?.thankYou || 'Thank you for your purchase.'}</div>
                 <div className={styles.taglineFooter}>{data.footer?.tagline || '*** STYLE THAT SPEAKS ***'}</div>

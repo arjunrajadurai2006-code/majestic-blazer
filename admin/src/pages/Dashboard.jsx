@@ -7,7 +7,7 @@ import {
   TrendingUp, ShoppingBag, Calendar, Users, AlertTriangle, 
   Package, CheckCircle2, XCircle, CreditCard, ArrowUpRight, Clock
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, resolveMediaUrl } from '../services/api';
 import styles from '../styles/adminShared.module.css';
 
 export default function Dashboard() {
@@ -325,7 +325,7 @@ export default function Dashboard() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                           {b.image_url ? (
                             <img
-                              src={b.image_url}
+                              src={resolveMediaUrl(b.image_url)}
                               alt={b.name}
                               loading="lazy"
                               width="36"

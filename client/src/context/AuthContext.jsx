@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { api, tokenStore } from '../services/api';
+import { clearPendingGuestAction } from '../services/guestAction';
 
 const AuthContext = createContext(null);
 
@@ -104,6 +105,7 @@ export function AuthProvider({ children }) {
 
     const handleAuthExpired = () => {
       tokenStore.clear();
+      clearPendingGuestAction();
       setUser(null);
     };
 
@@ -134,6 +136,9 @@ export function AuthProvider({ children }) {
       loading,
       login: (body) => authenticate('/auth/login', body),
       register: (body) => authenticate('/auth/register', body),
+      requestRegisterOtp: (body) => api('/auth/register/request-otp', { method: 'POST', body, auth: false }),
+      resendRegisterOtp: (body) => api('/auth/register/resend-otp', { method: 'POST', body, auth: false }),
+      verifyRegisterOtp: (body) => authenticate('/auth/register/verify-otp', body),
       adminLogin: async (body) => {
         const res = await api('/auth/admin/login', { method: 'POST', body, auth: false });
         return res.data;
@@ -145,6 +150,7 @@ export function AuthProvider({ children }) {
           // Proceed with client cleanup
         } finally {
           tokenStore.clear();
+          clearPendingGuestAction();
           setUser(null);
         }
       },

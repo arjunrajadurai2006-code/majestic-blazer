@@ -9,7 +9,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import { useBackNavigation } from '../context/BackNavigationContext';
 import { savePendingGuestAction } from '../services/guestAction';
-import { getResponsiveWebpSrcSet, FALLBACK_PRODUCT_IMAGE, handleImageError } from '../utils/responsiveImage';
+import { getResponsiveWebpSrcSet, FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../utils/responsiveImage';
 import { useDocumentSeo, SITE_URL, toAbsoluteUrl } from '../utils/seo';
 import styles from './ProductDetails.module.css';
 
@@ -129,7 +129,8 @@ export default function ProductDetails() {
 
   const selectedVariant = product.variants?.find((v) => v.id === selectedVariantId) || product.variants?.[0];
   const wish = isWishlisted(product.id);
-  const images = product.images?.length ? product.images : [{ url: product.image_url || FALLBACK_PRODUCT_IMAGE, altText: product.name }];
+  const images = (product.images?.length ? product.images : [{ url: product.image_url || FALLBACK_PRODUCT_IMAGE, altText: product.name }])
+    .map((img) => ({ ...img, url: resolveMediaUrl(img.url) }));
   const currentImage = images[selectedImage] || images[0];
 
   const discountPercent = product.original_price && Number(product.original_price) > Number(product.sale_price)

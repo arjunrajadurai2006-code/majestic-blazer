@@ -19,6 +19,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { api } from '../services/api';
+import { resolveMediaUrl } from '../utils/responsiveImage';
 import { useToast } from '../context/ToastContext';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import styles from './OrderDetails.module.css';
@@ -451,7 +452,7 @@ export default function OrderDetails() {
           <div className={styles.itemsList}>
             {order.items?.map((item) => {
               const itemTotal = Number(item.unitPrice) * item.quantity;
-              const imageSrc = item.imageUrl || DEFAULT_IMAGE;
+              const imageSrc = resolveMediaUrl(item.imageUrl || DEFAULT_IMAGE);
 
               return (
                 <article key={item.id} className={styles.itemCard}>

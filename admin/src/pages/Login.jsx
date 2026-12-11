@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, Lock } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Lock, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { CUSTOMER_APP_URL } from '../config/urls';
@@ -23,6 +23,7 @@ export default function Login() {
   // Controlled form states
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [actionSuccess, setActionSuccess] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,6 +34,7 @@ export default function Login() {
     setActionSuccess('');
     setEmail('');
     setPassword('');
+    setShowPassword(false);
   }, [activeRole]);
 
   // If loading session / exchanging handoff code, hold rendering
@@ -172,7 +174,7 @@ export default function Login() {
             <input
               name="email"
               type="email"
-              placeholder={activeRole === 'admin' ? 'e.g. admin@majesticblazer.com' : 'e.g. patron@example.com'}
+              placeholder={activeRole === 'admin' ? 'e.g. majesticblazer04@gmail.com' : 'e.g. patron@example.com'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               autoComplete={activeRole === 'admin' ? 'username' : 'email'}
@@ -183,16 +185,29 @@ export default function Login() {
 
           <label className={styles.fieldLabel}>
             <span>{activeRole === 'admin' ? 'ADMIN PASSWORD' : 'PASSWORD'}</span>
-            <input
-              name="password"
-              type="password"
-              placeholder={activeRole === 'admin' ? 'Your administrator password' : 'Your account password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-              className={styles.input}
-            />
+            <div className={styles.passwordWrap}>
+              <input
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder={activeRole === 'admin' ? 'Your administrator password' : 'Your account password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                className={`${styles.input} ${styles.passwordInput}`}
+              />
+              <button
+                type="button"
+                className={styles.passwordToggle}
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                title={showPassword ? 'Hide password' : 'Show password'}
+                disabled={busy}
+              >
+                {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+              </button>
+            </div>
           </label>
 
           {/* Primary Action Button */}
