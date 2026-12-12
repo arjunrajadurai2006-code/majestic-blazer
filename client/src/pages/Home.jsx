@@ -57,30 +57,6 @@ const ADVANTAGES = [
   },
 ];
 
-const TESTIMONIALS = [
-  {
-    quote: 'The navy velvet blazer was the talk of my brother’s reception. The drape and peak lapels scream bespoke luxury. Coimbatore finally has a world-class menswear destination.',
-    author: 'Karthik Subramanian',
-    occasion: 'Wedding Reception Purchase',
-    city: 'Coimbatore',
-    avatar: '/assets/testimonials/patron-karthik.webp',
-  },
-  {
-    quote: 'Purchased the Super 140s black shawl collar tuxedo for an annual leadership gala. Impeccable shoulder construction and razor-sharp silhouette. Style that truly speaks.',
-    author: 'Dr. Arvind Rajan',
-    occasion: 'Black-Tie Purchase',
-    city: 'Chennai',
-    avatar: '/assets/testimonials/patron-arvind.webp',
-  },
-  {
-    quote: 'Selected an embroidered bandhgala blazer for a destination sangeet. The hand-canvassed construction was effortless to wear and the fit was true to size. Impeccable craftsmanship.',
-    author: 'Vikram Menon',
-    occasion: 'Sangeet Ceremony',
-    city: 'Bangalore',
-    avatar: '/assets/testimonials/patron-vikram.webp',
-  },
-];
-
 export default function Home() {
   useDocumentSeo({
     title: "MAJESTIC BLAZER | Premium Men's Blazers & Formalwear",
@@ -426,42 +402,6 @@ export default function Home() {
               );
             })}
           </div>
-        </div>
-      </section>
-
-      {/* 8. Verified Patron Testimonials */}
-      <section className={`container ${styles.section}`}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <span className={styles.sectionEyebrow}>WORDS OF DISTINCTION</span>
-            <h2>Client Experiences</h2>
-          </div>
-        </div>
-
-        <div className={styles.testimonialsGrid}>
-          {TESTIMONIALS.map((t, idx) => (
-            <blockquote key={idx} className={styles.testCard}>
-              <div className={styles.stars}>★★★★★</div>
-              <p className={styles.quote}>"{t.quote}"</p>
-              <footer className={styles.testAuthor}>
-                {t.avatar && (
-                  <img
-                    src={t.avatar}
-                    alt={t.author}
-                    className={styles.testAvatar}
-                    loading="lazy"
-                    decoding="async"
-                    width="64"
-                    height="64"
-                  />
-                )}
-                <div className={styles.testAuthorInfo}>
-                  <strong>{t.author}</strong>
-                  <span>{t.occasion} • {t.city}</span>
-                </div>
-              </footer>
-            </blockquote>
-          ))}
         </div>
       </section>
 
