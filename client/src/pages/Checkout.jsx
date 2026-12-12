@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Shield, CheckCircle2, Truck, MapPin, CreditCard, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -161,10 +161,14 @@ export default function Checkout() {
       .catch(() => {});
   }, []);
 
+  const handleBackToAddress = useCallback(() => {
+    setStep(1);
+  }, []);
+
   // Dynamic Back navigation handling
   useBackNavigation({
     fallback: step === 3 ? '/orders' : '/cart',
-    customHandler: step === 2 ? () => setStep(1) : null,
+    customHandler: step === 2 ? handleBackToAddress : null,
     label: step === 2 ? 'Back to Address' : 'Back',
   });
 
@@ -379,9 +383,14 @@ export default function Checkout() {
 
       setConfirmedOrders(orderResults);
       clearCart();
-      setStep(3); // confirmation step
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       success('Order placed successfully!');
+      const primaryOrderId = orderResults[0]?.id;
+      if (primaryOrderId) {
+        navigate(`/orders/${primaryOrderId}`, { replace: true });
+        return;
+      }
+      setStep(3); // fallback confirmation step
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     } catch (err) {
       toastError(err.response?.data?.message || err.message || 'Payment or order processing failed. Please try again.');
     } finally {
