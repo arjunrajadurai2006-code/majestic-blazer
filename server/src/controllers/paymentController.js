@@ -288,6 +288,7 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
         providerOrderId: orderId,
         providerPaymentId: paymentId,
         amount,
+        currency: p.currency || 'INR',
         status: 'paid',
         actorRole: 'webhook',
         reqIp: req.ip,
@@ -310,6 +311,7 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
       const o = payload.order.entity;
       const payment = await Payment.recordPayment({
         providerOrderId: o.id,
+        currency: o.currency || 'INR',
         status: 'paid',
         actorRole: 'webhook',
         reqIp: req.ip,

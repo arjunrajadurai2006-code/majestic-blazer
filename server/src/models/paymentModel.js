@@ -343,7 +343,58 @@ export const recordPayment = async ({
       }
     }
 
-    // 4. Resolve true amount from target order if not provided
+    // 4. Validate currency and amount against target order & existing 'created' payment
+    const normalizedCurrency = String(currency || 'INR').trim().toUpperCase();
+    if (normalizedCurrency !== 'INR') {
+      throw new AppError('Payment currency mismatch. Only INR is supported.', 400);
+    }
+
+    let existingCreatedPayment = null;
+    if (providerOrderId) {
+      const { rows: lockedCreated } = await client.query(
+        `SELECT * FROM payments
+         WHERE provider_order_id = $1 AND status = 'created'
+         FOR UPDATE`,
+        [providerOrderId]
+      );
+      if (lockedCreated.length) {
+        existingCreatedPayment = lockedCreated[0];
+
+        if (targetOrderId && Number(existingCreatedPayment.order_id) !== Number(targetOrderId)) {
+          throw new AppError('Payment order mismatch: Razorpay order does not belong to this order.', 400);
+        }
+
+        if (String(existingCreatedPayment.currency || '').trim().toUpperCase() !== 'INR') {
+          throw new AppError('Existing payment currency mismatch. Expected INR.', 400);
+        }
+
+        if (targetOrder) {
+          const createdPaise = Math.round(Number(existingCreatedPayment.amount) * 100);
+          const orderPaise = Math.round(Number(targetOrder.total) * 100);
+          if (createdPaise !== orderPaise) {
+            throw new AppError('Payment amount mismatch against order total.', 400);
+          }
+        }
+
+        if (providedAmount !== null && providedAmount !== undefined) {
+          const providedPaise = Math.round(Number(providedAmount) * 100);
+          const createdPaise = Math.round(Number(existingCreatedPayment.amount) * 100);
+          if (providedPaise !== createdPaise) {
+            throw new AppError('Payment amount mismatch against initiated payment.', 400);
+          }
+        }
+      }
+    }
+
+    if (targetOrder && status === 'paid' && providedAmount !== null && providedAmount !== undefined) {
+      const providedPaise = Math.round(Number(providedAmount) * 100);
+      const orderPaise = Math.round(Number(targetOrder.total) * 100);
+      if (providedPaise !== orderPaise) {
+        throw new AppError('Payment amount mismatch against order total.', 400);
+      }
+    }
+
+    // Resolve true amount from target order if not provided
     let amount = providedAmount;
     if (targetOrder && (amount === null || amount === undefined)) {
       amount = Number(targetOrder.total);
@@ -351,16 +402,17 @@ export const recordPayment = async ({
 
     // 5. Check if an existing 'created' payment record exists to update
     let updatedPayment = null;
-    if (providerOrderId) {
+    if (providerOrderId && existingCreatedPayment) {
       const { rows: createdRows } = await client.query(
         `UPDATE payments SET
           provider_payment_id = COALESCE($1, provider_payment_id),
           provider_signature = COALESCE($2, provider_signature),
           status = $3,
           provider = $4
-         WHERE provider_order_id = $5 AND status = 'created'
+         WHERE id = $5 AND status = 'created'
+           AND (order_id = $6 OR ($6::int IS NULL AND order_id IS NULL))
          RETURNING *`,
-        [providerPaymentId, providerSignature, status, provider, providerOrderId]
+        [providerPaymentId, providerSignature, status, provider, existingCreatedPayment.id, targetOrderId || null]
       );
       if (createdRows.length) {
         updatedPayment = createdRows[0];
