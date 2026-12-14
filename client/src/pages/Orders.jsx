@@ -6,6 +6,8 @@ import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import { useDocumentSeo } from '../utils/seo';
 import styles from './Orders.module.css';
 
+const DEFAULT_IMAGE = '/assets/products/imperial-navy-velvet-front.webp';
+
 export default function Orders() {
   useDocumentSeo({
     title: 'My Orders | MAJESTIC BLAZER',
@@ -71,20 +73,39 @@ export default function Orders() {
               </div>
 
               <div className={styles.itemList}>
-                {order.items?.map((item) => (
-                  <div key={item.id} className={styles.itemRow}>
-                    <img src={item.imageUrl} alt={item.productName} className={styles.itemImg} loading="lazy" decoding="async" width="80" height="100" />
-                    <div className={styles.itemInfo}>
-                      <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
-                        {item.productName}
-                      </Link>
-                      <span className={styles.itemMeta}>Size: {item.size} • Qty: {item.quantity} • SKU: {item.sku}</span>
+                {order.items?.map((item) => {
+                  const canLinkProduct = Boolean(item.productId && item.productSlug && item.productAvailable !== false);
+                  return (
+                    <div key={item.id} className={styles.itemRow}>
+                      <img
+                        src={item.imageUrl || DEFAULT_IMAGE}
+                        alt={item.productName}
+                        className={styles.itemImg}
+                        loading="lazy"
+                        decoding="async"
+                        width="80"
+                        height="100"
+                        onError={(e) => {
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = DEFAULT_IMAGE;
+                        }}
+                      />
+                      <div className={styles.itemInfo}>
+                        {canLinkProduct ? (
+                          <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
+                            {item.productName}
+                          </Link>
+                        ) : (
+                          <span className={styles.itemName}>{item.productName}</span>
+                        )}
+                        <span className={styles.itemMeta}>Size: {item.size || 'Tailored'} • Qty: {item.quantity}{item.sku ? ` • SKU: ${item.sku}` : ''}</span>
+                      </div>
+                      <span className={styles.itemTotal}>
+                        ₹{(Number(item.lineTotal ?? Number(item.unitPrice) * item.quantity)).toLocaleString('en-IN')}
+                      </span>
                     </div>
-                    <span className={styles.itemTotal}>
-                      ₹{(Number(item.unitPrice) * item.quantity).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className={styles.orderBottom}>

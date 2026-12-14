@@ -86,7 +86,7 @@ export default function Products() {
   };
 
   useEffect(() => {
-    api.get('/categories')
+    api.get('/categories?includeInactive=true')
       .then((catRes) => setCategories(catRes.data || []))
       .catch(() => {});
   }, []);
@@ -389,21 +389,31 @@ export default function Products() {
     }
   };
 
-  const handleDelete = (id, name) => {
+  const handleDelete = (id, name, slug) => {
     if (busyId === id) return;
-    setDeleteTarget({ id, name });
+    setDeleteTarget({ id, name, slug });
   };
 
   const confirmDelete = async () => {
     if (!deleteTarget || busyId === deleteTarget.id) return;
+    const target = deleteTarget;
     try {
-      setBusyId(deleteTarget.id);
+      setBusyId(target.id);
       setError('');
       setSuccess('');
-      const res = await api.delete(`/products/${deleteTarget.id}`);
-      setSuccess(res?.message || 'Product removed');
+      const res = await api.delete(`/products/${target.id}`);
+      if (editingProduct?.id === target.id) {
+        setIsModalOpen(false);
+        setEditingProduct(null);
+      }
+      setProducts((prev) => prev.filter((p) => p.id !== target.id));
+      setSuccess(res?.message || `Product "${target.name}" permanently deleted`);
       setDeleteTarget(null);
-      await loadData();
+      if (products.length <= 1 && page > 1) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        await loadProducts(page, search, selectedCategory);
+      }
     } catch (err) {
       setError(err.message || 'Failed to delete product');
       setDeleteTarget(null);
@@ -534,7 +544,12 @@ export default function Products() {
                       <button className={styles.btnSecondary} onClick={() => openEditModal(p)} title="Edit Blazer">
                         <Edit2 size={14} />
                       </button>
-                      <button className={styles.btnDanger} onClick={() => handleDelete(p.id, p.name)} title="Delete">
+                      <button
+                        className={styles.btnDanger}
+                        onClick={() => handleDelete(p.id, p.name, p.slug)}
+                        disabled={busyId === p.id}
+                        title="Permanently Delete Blazer"
+                      >
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -847,9 +862,9 @@ export default function Products() {
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
-        title="Delete Blazer"
-        message={`Are you sure you want to delete "${deleteTarget?.name || ''}" from the catalog?`}
-        confirmLabel={busyId && deleteTarget?.id === busyId ? 'Deleting...' : 'Delete Product'}
+        title="Permanently Delete Blazer"
+        message={`Are you sure you want to permanently delete "${deleteTarget?.name || ''}"${deleteTarget?.slug ? ` (${deleteTarget.slug})` : ''}? This removes the product permanently from the catalog while preserving historical orders and invoices.`}
+        confirmLabel={busyId && deleteTarget?.id === busyId ? 'Deleting...' : 'Delete Permanently'}
         cancelLabel="Cancel"
         variant="danger"
         loading={Boolean(busyId && deleteTarget?.id === busyId)}

@@ -28,7 +28,14 @@ export const create = async (userId, {
     for (const item of items) {
       // 1. Lock variant row to serialize concurrent checks
       const { rows: variantRows } = await client.query(
-        `SELECT pv.*, p.name AS product_name, p.sale_price, p.is_purchasable, p.is_active
+        `SELECT pv.*, p.name AS product_name, p.slug AS product_slug, p.color, p.material, p.sale_price, p.is_purchasable, p.is_active,
+           (
+             SELECT url
+             FROM product_images img
+             WHERE img.product_id = p.id
+             ORDER BY img.is_primary DESC, img.sort_order ASC
+             LIMIT 1
+           ) AS image_url
          FROM product_variants pv
          JOIN products p ON p.id = pv.product_id
          WHERE pv.id = $1 FOR UPDATE`,
@@ -60,15 +67,24 @@ export const create = async (userId, {
       }
 
       const unitPrice = Number(variant.sale_price);
-      subtotal += unitPrice * item.quantity;
+      const lineTotal = Number((unitPrice * item.quantity).toFixed(2));
+      subtotal += lineTotal;
 
       validatedItems.push({
         productId: variant.product_id,
         variantId: variant.id,
         productName: variant.product_name,
+        productSlug: variant.product_slug,
+        color: variant.color || null,
+        material: variant.material || null,
+        sku: variant.sku,
         size: variant.size,
+        imageUrl: variant.image_url || null,
         quantity: item.quantity,
         unitPrice,
+        discountAmount: 0,
+        taxAmount: 0,
+        lineTotal,
       });
 
       // NOTE: Stock is NOT decremented here! It is temporarily reserved with a 15-minute expiry.
@@ -103,9 +119,29 @@ export const create = async (userId, {
 
     for (const item of validatedItems) {
       await client.query(
-        `INSERT INTO order_items (order_id, product_id, variant_id, quantity, unit_price)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [order.id, item.productId, item.variantId, item.quantity, item.unitPrice]
+        `INSERT INTO order_items (
+          order_id, product_id, variant_id, product_name, product_slug, sku, size,
+          color, material, image_url, product_image_url,
+          quantity, unit_price, discount_amount, tax_amount, line_total
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+        [
+          order.id,
+          item.productId,
+          item.variantId,
+          item.productName,
+          item.productSlug,
+          item.sku,
+          item.size,
+          item.color,
+          item.material,
+          item.imageUrl,
+          item.imageUrl,
+          item.quantity,
+          item.unitPrice,
+          item.discountAmount,
+          item.taxAmount,
+          item.lineTotal,
+        ]
       );
     }
 
@@ -155,16 +191,20 @@ export const listMine = async (userId) => {
        (SELECT json_agg(json_build_object(
          'id', oi.id,
          'productId', oi.product_id,
-         'productName', p.name,
-         'productSlug', p.slug,
-         'imageUrl', (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC LIMIT 1),
+         'productName', COALESCE(oi.product_name, p.name, 'Removed Garment'),
+         'productSlug', COALESCE(oi.product_slug, p.slug),
+         'productAvailable', (p.id IS NOT NULL AND p.is_active = true),
+         'imageUrl', COALESCE(oi.image_url, oi.product_image_url, (SELECT url FROM product_images img WHERE img.product_id = oi.product_id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)),
          'variantId', oi.variant_id,
-         'size', pv.size,
-         'sku', pv.sku,
+         'size', COALESCE(oi.size, pv.size),
+         'sku', COALESCE(oi.sku, pv.sku),
          'quantity', oi.quantity,
-         'unitPrice', oi.unit_price
-       )) FROM order_items oi
-       JOIN products p ON p.id = oi.product_id
+         'unitPrice', oi.unit_price,
+         'discountAmount', COALESCE(oi.discount_amount, 0),
+         'taxAmount', COALESCE(oi.tax_amount, 0),
+         'lineTotal', COALESCE(oi.line_total, oi.quantity * oi.unit_price)
+       ) ORDER BY oi.id ASC) FROM order_items oi
+       LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN product_variants pv ON pv.id = oi.variant_id
        WHERE oi.order_id = o.id) AS items,
        (SELECT i.invoice_number FROM invoices i WHERE i.order_id = o.id LIMIT 1) AS invoice_number
@@ -191,16 +231,20 @@ export const getById = async (id, userId = null) => {
        (SELECT json_agg(json_build_object(
          'id', oi.id,
          'productId', oi.product_id,
-         'productName', p.name,
-         'productSlug', p.slug,
-         'imageUrl', (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1),
+         'productName', COALESCE(oi.product_name, p.name, 'Removed Garment'),
+         'productSlug', COALESCE(oi.product_slug, p.slug),
+         'productAvailable', (p.id IS NOT NULL AND p.is_active = true),
+         'imageUrl', COALESCE(oi.image_url, oi.product_image_url, (SELECT url FROM product_images img WHERE img.product_id = oi.product_id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)),
          'variantId', oi.variant_id,
-         'size', pv.size,
-         'sku', pv.sku,
+         'size', COALESCE(oi.size, pv.size),
+         'sku', COALESCE(oi.sku, pv.sku),
          'quantity', oi.quantity,
-         'unitPrice', oi.unit_price
-       )) FROM order_items oi
-       JOIN products p ON p.id = oi.product_id
+         'unitPrice', oi.unit_price,
+         'discountAmount', COALESCE(oi.discount_amount, 0),
+         'taxAmount', COALESCE(oi.tax_amount, 0),
+         'lineTotal', COALESCE(oi.line_total, oi.quantity * oi.unit_price)
+       ) ORDER BY oi.id ASC) FROM order_items oi
+       LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN product_variants pv ON pv.id = oi.variant_id
        WHERE oi.order_id = o.id) AS items,
        (SELECT json_build_object(

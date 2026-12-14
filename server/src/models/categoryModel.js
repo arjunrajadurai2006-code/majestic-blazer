@@ -1,9 +1,12 @@
 import { pool } from '../config/db.js';
+import { AppError } from '../utils/AppError.js';
 
 export const list = async ({ includeInactive = false } = {}) => {
   const where = includeInactive ? '' : 'WHERE is_active = true';
   const { rows } = await pool.query(
-    `SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category_id = c.id AND p.is_active = true) AS products_count
+    `SELECT c.*,
+       (SELECT COUNT(*)::int FROM products p WHERE p.category_id = c.id AND p.is_active = true) AS products_count,
+       (SELECT COUNT(*)::int FROM products p WHERE p.category_id = c.id) AS total_products_count
      FROM categories c ${where} ORDER BY sort_order, name`
   );
   return rows;
@@ -40,6 +43,34 @@ export const update = async (id, { name, slug, description = null, parentId = nu
 };
 
 export const remove = async (id) => {
-  const { rowCount } = await pool.query('DELETE FROM categories WHERE id = $1', [id]);
-  return rowCount > 0;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: existing } = await client.query('SELECT id, name FROM categories WHERE id = $1 FOR UPDATE', [id]);
+    if (!existing.length) {
+      await client.query('ROLLBACK');
+      return false;
+    }
+
+    const { rows: countRows } = await client.query(
+      'SELECT COUNT(*)::int AS cnt FROM products WHERE category_id = $1',
+      [id]
+    );
+    const productCount = Number(countRows[0]?.cnt || 0);
+    if (productCount > 0) {
+      throw new AppError(
+        `Cannot delete category "${existing[0].name}" because ${productCount} product(s) still belong to it. Reassign or delete those products first.`,
+        409
+      );
+    }
+
+    const { rowCount } = await client.query('DELETE FROM categories WHERE id = $1', [id]);
+    await client.query('COMMIT');
+    return rowCount > 0;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 };

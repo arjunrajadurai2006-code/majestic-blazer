@@ -338,20 +338,105 @@ export const update = async (id, p) => {
   }
 };
 
-export const remove = async (id) => {
+/**
+ * Permanently deletes a product while preserving all historical order items,
+ * invoices, and payment records via immutable order-item snapshots and NULL links.
+ */
+export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
+  const client = await pool.connect();
   try {
-    const { rowCount } = await pool.query('DELETE FROM products WHERE id = $1', [id]);
-    return rowCount > 0 ? { removed: true, archived: false } : null;
-  } catch (err) {
-    if (err?.code === '23503') {
-      // Preserve order history by archiving products referenced by existing orders
-      const { rowCount } = await pool.query(
-        'UPDATE products SET is_active = false, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
-        [id]
-      );
-      return rowCount > 0 ? { removed: true, archived: true } : null;
+    await client.query('BEGIN');
+
+    const { rows: existing } = await client.query(
+      'SELECT id, name, slug, category_id FROM products WHERE id = $1 FOR UPDATE',
+      [id]
+    );
+    if (!existing.length) {
+      await client.query('ROLLBACK');
+      return null;
     }
+    const product = existing[0];
+
+    // Preserve immutable historical snapshot fields on any referencing order_items before deletion
+    await client.query(
+      `UPDATE order_items oi
+       SET
+         product_name = COALESCE(oi.product_name, src.product_name),
+         product_slug = COALESCE(oi.product_slug, src.product_slug),
+         sku = COALESCE(oi.sku, src.sku),
+         size = COALESCE(oi.size, src.size),
+         color = COALESCE(oi.color, src.color),
+         material = COALESCE(oi.material, src.material),
+         image_url = COALESCE(oi.image_url, oi.product_image_url, src.image_url),
+         product_image_url = COALESCE(oi.product_image_url, oi.image_url, src.image_url),
+         line_total = COALESCE(oi.line_total, ROUND(oi.quantity * oi.unit_price, 2)),
+         product_id = NULL,
+         variant_id = NULL
+       FROM (
+         SELECT
+           oi2.id AS order_item_id,
+           p.name AS product_name,
+           p.slug AS product_slug,
+           p.color,
+           p.material,
+           pv.sku,
+           pv.size,
+           (
+             SELECT img.url
+             FROM product_images img
+             WHERE img.product_id = p.id
+             ORDER BY img.is_primary DESC, img.sort_order ASC
+             LIMIT 1
+           ) AS image_url
+         FROM order_items oi2
+         LEFT JOIN product_variants pv ON pv.id = oi2.variant_id
+         JOIN products p ON p.id = $1
+         WHERE oi2.product_id = p.id OR pv.product_id = p.id
+       ) AS src
+       WHERE oi.id = src.order_item_id`,
+      [product.id]
+    );
+
+    const { rows: deletedRows } = await client.query(
+      'DELETE FROM products WHERE id = $1 RETURNING id, name, slug, category_id',
+      [product.id]
+    );
+    if (!deletedRows.length) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details, ip_address, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+      [
+        actorId,
+        'PRODUCT_DELETED',
+        'products',
+        String(product.id),
+        JSON.stringify({
+          productId: product.id,
+          name: product.name,
+          slug: product.slug,
+          categoryId: product.category_id,
+        }),
+        reqIp,
+      ]
+    );
+
+    await client.query('COMMIT');
+    return {
+      deleted: true,
+      id: deletedRows[0].id,
+      name: deletedRows[0].name,
+      slug: deletedRows[0].slug,
+      categoryId: deletedRows[0].category_id,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
+  } finally {
+    client.release();
   }
 };
 

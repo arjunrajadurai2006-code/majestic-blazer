@@ -112,7 +112,7 @@ export default function Categories() {
   const handleDelete = (id, name, count) => {
     if (count > 0) {
       setSuccess('');
-      setError(`Cannot delete category "${name}" because it contains ${count} active blazers. Reassign or delete those products first.`);
+      setError(`Cannot delete category "${name}" because it contains ${count} product(s). Reassign or delete those products first.`);
       return;
     }
     setDeleteTarget({ id, name });
@@ -183,6 +183,9 @@ export default function Categories() {
                   <td>
                     <span className={`${styles.badge} ${styles.badgeDefault}`}>
                       {c.products_count || 0} Blazers
+                      {Number(c.total_products_count) > Number(c.products_count || 0)
+                        ? ` (${c.total_products_count} total)`
+                        : ''}
                     </span>
                   </td>
                   <td>
@@ -197,7 +200,11 @@ export default function Categories() {
                       <button className={styles.btnSecondary} onClick={() => openEditModal(c)} title="Edit Category">
                         <Edit2 size={14} />
                       </button>
-                      <button className={styles.btnDanger} onClick={() => handleDelete(c.id, c.name, c.products_count)} title="Delete Category">
+                      <button
+                        className={styles.btnDanger}
+                        onClick={() => handleDelete(c.id, c.name, c.total_products_count ?? c.products_count)}
+                        title="Delete Category"
+                      >
                         <Trash2 size={14} />
                       </button>
                     </div>

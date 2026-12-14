@@ -170,11 +170,102 @@ ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE 
 CREATE TABLE IF NOT EXISTS order_items (
   id SERIAL PRIMARY KEY,
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-  product_id INTEGER NOT NULL REFERENCES products(id),
+  product_id INTEGER NULL REFERENCES products(id) ON DELETE SET NULL,
   variant_id INTEGER NULL REFERENCES product_variants(id) ON DELETE SET NULL,
+  product_name VARCHAR(200) NULL,
+  product_slug VARCHAR(200) NULL,
+  product_image_url VARCHAR(500) NULL,
+  sku VARCHAR(80) NULL,
+  size VARCHAR(20) NULL,
+  color VARCHAR(80) NULL,
+  material VARCHAR(120) NULL,
+  image_url VARCHAR(500) NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
-  unit_price NUMERIC(10,2) NOT NULL
+  unit_price NUMERIC(10,2) NOT NULL,
+  discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  tax_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  line_total NUMERIC(10,2) NULL
 );
+
+ALTER TABLE order_items
+  ADD COLUMN IF NOT EXISTS product_name VARCHAR(200) NULL,
+  ADD COLUMN IF NOT EXISTS product_slug VARCHAR(200) NULL,
+  ADD COLUMN IF NOT EXISTS product_image_url VARCHAR(500) NULL,
+  ADD COLUMN IF NOT EXISTS sku VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS size VARCHAR(20) NULL,
+  ADD COLUMN IF NOT EXISTS color VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS material VARCHAR(120) NULL,
+  ADD COLUMN IF NOT EXISTS image_url VARCHAR(500) NULL,
+  ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS line_total NUMERIC(10,2) NULL;
+
+UPDATE order_items oi
+SET
+  product_name = COALESCE(oi.product_name, src.product_name),
+  product_slug = COALESCE(oi.product_slug, src.product_slug),
+  sku = COALESCE(oi.sku, src.sku),
+  size = COALESCE(oi.size, src.size),
+  color = COALESCE(oi.color, src.color),
+  material = COALESCE(oi.material, src.material),
+  image_url = COALESCE(oi.image_url, oi.product_image_url, src.image_url),
+  product_image_url = COALESCE(oi.product_image_url, oi.image_url, src.image_url),
+  line_total = COALESCE(oi.line_total, ROUND(oi.quantity * oi.unit_price, 2))
+FROM (
+  SELECT
+    oi2.id AS order_item_id,
+    p.name AS product_name,
+    p.slug AS product_slug,
+    p.color,
+    p.material,
+    pv.sku,
+    pv.size,
+    (
+      SELECT img.url
+      FROM product_images img
+      WHERE img.product_id = p.id
+      ORDER BY img.is_primary DESC, img.sort_order ASC
+      LIMIT 1
+    ) AS image_url
+  FROM order_items oi2
+  LEFT JOIN product_variants pv ON pv.id = oi2.variant_id
+  JOIN products p ON p.id = COALESCE(oi2.product_id, pv.product_id)
+) AS src
+WHERE oi.id = src.order_item_id
+  AND (oi.product_name IS NULL OR oi.line_total IS NULL OR oi.image_url IS NULL OR oi.product_image_url IS NULL);
+
+UPDATE order_items
+SET
+  image_url = COALESCE(image_url, product_image_url),
+  product_image_url = COALESCE(product_image_url, image_url),
+  line_total = COALESCE(line_total, ROUND(quantity * unit_price, 2))
+WHERE image_url IS DISTINCT FROM COALESCE(image_url, product_image_url)
+   OR product_image_url IS DISTINCT FROM COALESCE(product_image_url, image_url)
+   OR line_total IS NULL;
+
+DO $$
+DECLARE
+  fk_record RECORD;
+BEGIN
+  FOR fk_record IN
+    SELECT con.conname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = ANY(con.conkey)
+    WHERE nsp.nspname = current_schema()
+      AND rel.relname = 'order_items'
+      AND con.contype = 'f'
+      AND att.attname = 'product_id'
+      AND (con.confdeltype <> 'n' OR att.attnotnull)
+  LOOP
+    EXECUTE format('ALTER TABLE order_items DROP CONSTRAINT %I', fk_record.conname);
+    ALTER TABLE order_items ALTER COLUMN product_id DROP NOT NULL;
+    ALTER TABLE order_items
+      ADD CONSTRAINT order_items_product_id_fkey
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
+  END LOOP;
+END $$;
 
 CREATE TABLE IF NOT EXISTS payments (
   id SERIAL PRIMARY KEY,

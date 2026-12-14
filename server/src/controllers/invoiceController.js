@@ -98,25 +98,33 @@ export const downloadPdf = asyncHandler(async (req, res) => {
       },
     };
   } else {
-    // Legacy invoice record without direct order_id pointer
+    // Legacy invoice record without direct order_id pointer — restore from invoice_data snapshot if available
+    const snap = invoice.invoice_data && typeof invoice.invoice_data === 'object' ? invoice.invoice_data : {};
+    const snapItems = Array.isArray(snap.items) ? snap.items : [];
     invoicePayload = {
       invoiceNumber: invoice.invoice_number,
       issuedAt: invoice.issued_at,
       type: 'purchase',
-      orderOrBookingNumber: invoice.invoice_number,
+      orderOrBookingNumber: snap.orderNumber || invoice.invoice_number,
       customer: {
-        name: 'Patron',
-        email: '',
-        phone: '',
-        address: 'Atelier Archive',
+        name: snap.customerName || snap.customer || 'Patron',
+        email: snap.customerEmail || '',
+        phone: snap.customerPhone || '',
+        address: snap.shippingAddress || 'Atelier Archive',
       },
-      items: [],
+      items: snapItems.map((it) => ({
+        name: it.productName || it.name || 'Tailored Blazer',
+        size: it.size || '',
+        sku: it.sku || '',
+        quantity: Number(it.quantity || 1),
+        unitPrice: Number(it.unitPrice || it.unit_price || 0),
+      })),
       financials: {
-        subtotal: invoice.amount || 0,
-        discount: 0,
-        tax: 0,
-        shipping: 0,
-        total: invoice.amount || 0,
+        subtotal: Number(snap.subtotal ?? invoice.amount ?? 0),
+        discount: Number(snap.discount ?? 0),
+        tax: Number(snap.tax ?? 0),
+        shipping: Number(snap.shipping ?? 0),
+        total: Number(snap.total ?? invoice.amount ?? 0),
       },
       payment: {
         status: 'paid',
