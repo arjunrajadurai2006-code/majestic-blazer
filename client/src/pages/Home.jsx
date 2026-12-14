@@ -5,6 +5,7 @@ import ProductCard from '../components/common/ProductCard';
 import QuickViewModal from '../components/common/QuickViewModal';
 import Button from '../components/common/Button';
 import { api } from '../services/api';
+import { fetchBrandTagline, getCachedBrandTagline } from '../services/brandSettings';
 import { BUSINESS } from '../components/layout/Footer';
 import { getResponsiveWebpSrcSet } from '../utils/responsiveImage';
 import { useDocumentSeo } from '../utils/seo';
@@ -56,30 +57,6 @@ const ADVANTAGES = [
   },
 ];
 
-const TESTIMONIALS = [
-  {
-    quote: 'The navy velvet blazer was the talk of my brother’s reception. The drape and peak lapels scream bespoke luxury. Coimbatore finally has a world-class menswear destination.',
-    author: 'Karthik Subramanian',
-    occasion: 'Wedding Reception Purchase',
-    city: 'Coimbatore',
-    avatar: '/assets/testimonials/patron-karthik.webp',
-  },
-  {
-    quote: 'Purchased the Super 140s black shawl collar tuxedo for an annual leadership gala. Impeccable shoulder construction and razor-sharp silhouette. Style that truly speaks.',
-    author: 'Dr. Arvind Rajan',
-    occasion: 'Black-Tie Purchase',
-    city: 'Chennai',
-    avatar: '/assets/testimonials/patron-arvind.webp',
-  },
-  {
-    quote: 'Selected an embroidered bandhgala blazer for a destination sangeet. The hand-canvassed construction was effortless to wear and the fit was true to size. Impeccable craftsmanship.',
-    author: 'Vikram Menon',
-    occasion: 'Sangeet Ceremony',
-    city: 'Bangalore',
-    avatar: '/assets/testimonials/patron-vikram.webp',
-  },
-];
-
 export default function Home() {
   useDocumentSeo({
     title: "MAJESTIC BLAZER | Premium Men's Blazers & Formalwear",
@@ -90,6 +67,7 @@ export default function Home() {
 
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [formalwearProducts, setFormalwearProducts] = useState([]);
+  const [brandTagline, setBrandTagline] = useState(() => getCachedBrandTagline());
   const [loading, setLoading] = useState(true);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const handleQuickView = useCallback((prod) => setQuickViewProduct(prod), []);
@@ -97,12 +75,14 @@ export default function Home() {
   useEffect(() => {
     async function loadCatalog() {
       try {
-        const [featRes, formalRes] = await Promise.all([
+        const [featRes, formalRes, tagline] = await Promise.all([
           api.get('/products?featured=true&limit=4'),
           api.get('/products?category=tuxedos-black-tie&limit=4'),
+          fetchBrandTagline(),
         ]);
         setFeaturedProducts(featRes.data || []);
         setFormalwearProducts(formalRes.data || []);
+        if (tagline) setBrandTagline(tagline);
       } catch (err) {
         console.error('Failed to load home products', err);
       } finally {
@@ -112,34 +92,46 @@ export default function Home() {
     loadCatalog();
   }, []);
 
+  const taglineWords = brandTagline.trim().split(/\s+/).filter(Boolean);
+  const taglineLead = taglineWords.length > 1 ? taglineWords.slice(0, -1).join(' ') : '';
+  const taglineAccent = taglineWords.length > 1 ? taglineWords[taglineWords.length - 1] : brandTagline;
+
   return (
     <div className={styles.home}>
       {/* 1. Hero Section */}
       <section className={styles.hero}>
         <div className={styles.heroBackdrop} />
-        <div className={`container ${styles.heroContent}`}>
-          <div className={styles.heroEyebrow}>
-            <span className={styles.silverDot} />
-            <span>HAUTE COUTURE MENSWEAR • COIMBATORE</span>
-          </div>
+        <div className="container">
+          <div className={styles.heroContent}>
+            <div className={styles.heroEyebrow}>
+              <span className={styles.silverDot} />
+              <span>HAUTE COUTURE MENSWEAR • COIMBATORE</span>
+            </div>
 
-          <h1 className={styles.heroTitle}>
-            STYLE THAT <span className={styles.silverItalic}>SPEAKS.</span>
-          </h1>
+            <h1 className={styles.heroTitle}>
+              {taglineLead ? (
+                <>
+                  {taglineLead} <span className={styles.silverItalic}>{taglineAccent}</span>
+                </>
+              ) : (
+                taglineAccent
+              )}
+            </h1>
 
-          <p className={styles.heroSubtitle}>
-            Command every room you walk into. Invest in a master-tailored blazer to own for life,
-            handcrafted with superfine wool, silk, and plush Italian velvet.
-          </p>
+            <p className={styles.heroSubtitle}>
+              Command every room you walk into. Invest in a master-tailored blazer to own for life,
+              handcrafted with superfine wool, silk, and plush Italian velvet.
+            </p>
 
-          <div className={styles.heroCtas}>
-            <Button to="/shop" className={styles.primaryBtn}>
-              <span>Shop Collection</span>
-              <ArrowRight size={18} />
-            </Button>
-            <Button to="/shop?category=tuxedos-black-tie" variant="outline" className={styles.secondaryBtn}>
-              <span>Evening & Tuxedos</span>
-            </Button>
+            <div className={styles.heroCtas}>
+              <Button to="/shop" className={styles.primaryBtn}>
+                <span>Shop Collection</span>
+                <ArrowRight size={18} />
+              </Button>
+              <Button to="/shop?category=tuxedos-black-tie" variant="outline" className={styles.secondaryBtn}>
+                <span>Evening & Tuxedos</span>
+              </Button>
+            </div>
           </div>
         </div>
       </section>
@@ -410,42 +402,6 @@ export default function Home() {
               );
             })}
           </div>
-        </div>
-      </section>
-
-      {/* 8. Verified Patron Testimonials */}
-      <section className={`container ${styles.section}`}>
-        <div className={styles.sectionHeader}>
-          <div>
-            <span className={styles.sectionEyebrow}>WORDS OF DISTINCTION</span>
-            <h2>Client Experiences</h2>
-          </div>
-        </div>
-
-        <div className={styles.testimonialsGrid}>
-          {TESTIMONIALS.map((t, idx) => (
-            <blockquote key={idx} className={styles.testCard}>
-              <div className={styles.stars}>★★★★★</div>
-              <p className={styles.quote}>"{t.quote}"</p>
-              <footer className={styles.testAuthor}>
-                {t.avatar && (
-                  <img
-                    src={t.avatar}
-                    alt={t.author}
-                    className={styles.testAvatar}
-                    loading="lazy"
-                    decoding="async"
-                    width="64"
-                    height="64"
-                  />
-                )}
-                <div className={styles.testAuthorInfo}>
-                  <strong>{t.author}</strong>
-                  <span>{t.occasion} • {t.city}</span>
-                </div>
-              </footer>
-            </blockquote>
-          ))}
         </div>
       </section>
 

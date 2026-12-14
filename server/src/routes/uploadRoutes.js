@@ -6,28 +6,21 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { AppError } from '../utils/AppError.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+import { saveMedia, getMediaByFilename } from '../models/mediaModel.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const uploadsDir = path.resolve(__dirname, '../../uploads');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, uploadsDir);
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const unique = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
-    cb(null, `blazer-${unique}${ext}`);
-  },
-});
+const ALLOWED_EXT_BY_MIME = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
 
 const fileFilter = (req, file, cb) => {
-  const allowedMime = ['image/jpeg', 'image/png', 'image/webp'];
-  if (allowedMime.includes(file.mimetype)) {
+  if (ALLOWED_EXT_BY_MIME[file.mimetype]) {
     cb(null, true);
   } else {
     cb(new AppError('Invalid image format. Only JPEG, PNG and WebP are allowed.', 400), false);
@@ -35,7 +28,7 @@ const fileFilter = (req, file, cb) => {
 };
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
   fileFilter,
 });
@@ -57,21 +50,65 @@ router.post(
       return next();
     });
   },
-  (req, res, next) => {
-    if (!req.file) {
-      return next(new AppError('No image file uploaded', 400));
+  asyncHandler(async (req, res) => {
+    if (!req.file || !req.file.buffer?.length) {
+      throw new AppError('No image file uploaded', 400);
     }
-    const publicUrl = `/uploads/${req.file.filename}`;
+
+    const rawExt = path.extname(req.file.originalname || '').toLowerCase();
+    const ext = ['.jpg', '.jpeg', '.png', '.webp'].includes(rawExt)
+      ? rawExt
+      : (ALLOWED_EXT_BY_MIME[req.file.mimetype] || '.jpg');
+    const unique = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+    const filename = `blazer-${unique}${ext}`;
+
+    await saveMedia({
+      filename,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+      data: req.file.buffer,
+    });
+
+    const publicUrl = `/api/upload/file/${filename}`;
     res.status(201).json({
       success: true,
       data: {
         url: publicUrl,
-        filename: req.file.filename,
+        filename,
         size: req.file.size,
         mimetype: req.file.mimetype,
       },
     });
-  }
+  })
+);
+
+router.get(
+  '/file/:filename',
+  asyncHandler(async (req, res) => {
+    const filename = path.basename(req.params.filename || '');
+    if (!filename || !/^[a-zA-Z0-9._-]+$/.test(filename)) {
+      throw new AppError('Invalid media filename', 400);
+    }
+
+    const media = await getMediaByFilename(filename);
+    if (media) {
+      res.setHeader('Content-Type', media.mimetype);
+      res.setHeader('Content-Length', media.size);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.send(media.data);
+    }
+
+    // Backward-compatible fallback to local disk if present
+    const diskPath = path.join(uploadsDir, filename);
+    if (fs.existsSync(diskPath)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      return res.sendFile(diskPath);
+    }
+
+    throw new AppError('Image not found', 404);
+  })
 );
 
 export default router;

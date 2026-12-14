@@ -9,7 +9,7 @@ export const BUSINESS = {
   tagline: 'Style That Speaks',
   address: 'Majestic Blazer Shop – First Floor, Shop No. 99/6, Sathy Rd, Opp. to Kumuran Hospital, Kurumbapalayam, Coimbatore - 641107',
   phone: '8903238882',
-  email: 'contact@majesticblazer.com',
+  email: 'majesticblazer04@gmail.com',
   hours: 'Mon – Sat: 10:00 AM – 9:00 PM | Sunday: 11:00 AM – 8:00 PM',
   instagram: 'https://www.instagram.com/majesticblazers/',
 };

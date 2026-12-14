@@ -42,31 +42,64 @@ export const update = async (id, { name, slug, description = null, parentId = nu
   return rows[0] || null;
 };
 
-export const remove = async (id) => {
+export const updateStatus = async (id, isActive) => {
+  const { rows } = await pool.query(
+    `UPDATE categories SET is_active = $1 WHERE id = $2 RETURNING *`,
+    [Boolean(isActive), id]
+  );
+  return rows[0] || null;
+};
+
+export const remove = async (id, { reassignToCategoryId = null } = {}) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { rows: existing } = await client.query('SELECT id, name FROM categories WHERE id = $1 FOR UPDATE', [id]);
-    if (!existing.length) {
-      await client.query('ROLLBACK');
-      return false;
-    }
 
-    const { rows: countRows } = await client.query(
-      'SELECT COUNT(*)::int AS cnt FROM products WHERE category_id = $1',
+    const { rows: catRows } = await client.query(
+      'SELECT * FROM categories WHERE id = $1 FOR UPDATE',
       [id]
     );
-    const productCount = Number(countRows[0]?.cnt || 0);
+    if (!catRows.length) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const category = catRows[0];
+
+    const { rows: countRows } = await client.query(
+      'SELECT COUNT(*)::int AS total FROM products WHERE category_id = $1',
+      [id]
+    );
+    const productCount = Number(countRows[0]?.total || 0);
+    let reassignedCount = 0;
+
     if (productCount > 0) {
-      throw new AppError(
-        `Cannot delete category "${existing[0].name}" because ${productCount} product(s) still belong to it. Reassign or delete those products first.`,
-        409
+      const targetId = reassignToCategoryId ? Number(reassignToCategoryId) : null;
+      if (!targetId) {
+        throw new AppError(
+          `Cannot delete category "${category.name}" because it contains ${productCount} product(s). Reassign them to another category first.`,
+          409
+        );
+      }
+      if (targetId === Number(id)) {
+        throw new AppError('Cannot reassign products to the same category being deleted.', 400);
+      }
+      const { rows: targetRows } = await client.query(
+        'SELECT id FROM categories WHERE id = $1 LIMIT 1',
+        [targetId]
       );
+      if (!targetRows.length) {
+        throw new AppError('Selected target category for reassignment does not exist.', 400);
+      }
+      const updateRes = await client.query(
+        'UPDATE products SET category_id = $1, updated_at = CURRENT_TIMESTAMP WHERE category_id = $2',
+        [targetId, id]
+      );
+      reassignedCount = updateRes.rowCount || 0;
     }
 
     const { rowCount } = await client.query('DELETE FROM categories WHERE id = $1', [id]);
     await client.query('COMMIT');
-    return rowCount > 0;
+    return rowCount > 0 ? { removed: true, reassignedCount } : null;
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     throw err;

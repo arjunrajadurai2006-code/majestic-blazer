@@ -89,13 +89,17 @@ function createInMemoryDb() {
       const c = state.categories.find((x) => x.id === Number(params[0]));
       return { rows: c ? [{ id: c.id }] : [], rowCount: c ? 1 : 0 };
     }
+    if (sql.startsWith('SELECT * FROM categories WHERE id = $1')) {
+      const c = state.categories.find((x) => x.id === Number(params[0]));
+      return { rows: c ? [{ ...c }] : [], rowCount: c ? 1 : 0 };
+    }
     if (sql.startsWith('SELECT id, name FROM categories WHERE id = $1')) {
       const c = state.categories.find((x) => x.id === Number(params[0]));
       return { rows: c ? [{ id: c.id, name: c.name }] : [], rowCount: c ? 1 : 0 };
     }
-    if (sql.startsWith('SELECT COUNT(*)::int AS cnt FROM products WHERE category_id = $1')) {
-      const cnt = state.products.filter((p) => p.category_id === Number(params[0])).length;
-      return { rows: [{ cnt }], rowCount: 1 };
+    if (sql.startsWith('SELECT COUNT(*)::int AS total FROM products WHERE category_id = $1')) {
+      const total = state.products.filter((p) => p.category_id === Number(params[0])).length;
+      return { rows: [{ total }], rowCount: 1 };
     }
     if (sql.startsWith('DELETE FROM categories WHERE id = $1')) {
       const id = Number(params[0]);
@@ -228,9 +232,9 @@ function createInMemoryDb() {
       return { rows: [{ id }], rowCount: 1 };
     }
 
-    if (sql.startsWith('SELECT id, name, slug, category_id FROM products WHERE id = $1')) {
+    if (sql.startsWith('SELECT id, name, slug, category_id, color, material FROM products WHERE id = $1')) {
       const p = state.products.find((x) => x.id === Number(params[0]));
-      return { rows: p ? [{ id: p.id, name: p.name, slug: p.slug, category_id: p.category_id }] : [], rowCount: p ? 1 : 0 };
+      return { rows: p ? [{ id: p.id, name: p.name, slug: p.slug, category_id: p.category_id, color: p.color, material: p.material }] : [], rowCount: p ? 1 : 0 };
     }
     if (sql.startsWith('UPDATE order_items oi SET product_name =')) {
       const pid = Number(params[0]);
@@ -285,6 +289,8 @@ function createInMemoryDb() {
           ...pv,
           product_name: p.name,
           product_slug: p.slug,
+          product_color: p.color || null,
+          product_material: p.material || null,
           sale_price: p.sale_price,
           is_purchasable: p.is_purchasable,
           is_active: p.is_active,
@@ -329,16 +335,16 @@ function createInMemoryDb() {
         order_id: Number(params[0]),
         product_id: params[1] != null ? Number(params[1]) : null,
         variant_id: params[2] != null ? Number(params[2]) : null,
-        product_name: params[3],
-        product_slug: params[4],
-        sku: params[5],
-        size: params[6],
-        color: params[7],
-        material: params[8],
-        image_url: params[9],
-        product_image_url: params[10],
-        quantity: Number(params[11]),
-        unit_price: Number(params[12]),
+        quantity: Number(params[3]),
+        unit_price: Number(params[4]),
+        product_name: params[5],
+        product_slug: params[6],
+        product_image_url: params[7],
+        sku: params[8],
+        size: params[9],
+        color: params[10],
+        material: params[11],
+        image_url: params[12],
         discount_amount: Number(params[13] || 0),
         tax_amount: Number(params[14] || 0),
         line_total: Number(params[15]),

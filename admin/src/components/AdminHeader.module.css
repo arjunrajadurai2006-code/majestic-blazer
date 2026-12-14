@@ -171,7 +171,10 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 250px;
+  width: min(250px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
   background: var(--color-elevated, #FFFFFF);
   border: 1px solid var(--color-border, #E5E5E5);
   border-radius: var(--radius-sm);
@@ -352,7 +355,7 @@
   background: #b91c1c;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1366px) {
   .header {
     padding: 0.65rem 1rem;
     width: 100%;
@@ -372,6 +375,9 @@
     gap: 8px;
     flex-shrink: 0;
   }
+}
+
+@media (max-width: 900px) {
   .accountRole {
     display: none;
   }

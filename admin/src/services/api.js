@@ -121,32 +121,44 @@ api.patch = (path, body, opts = {}) => api(path, { ...opts, method: 'PATCH', bod
 api.delete = (path, opts = {}) => api(path, { ...opts, method: 'DELETE' });
 api.getApiUrl = getApiUrl;
 
-api.download = async (path, fallbackFilename = 'document.pdf') => {
+async function fetchAuthenticatedBlob(path, fallbackFilename = 'document.pdf') {
   const token = tokenStore.get();
-  const headers = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (!token) {
+    throw new Error('Authentication required. Please sign in again.');
+  }
 
+  const headers = { Authorization: `Bearer ${token}` };
   const url = path.startsWith('http') ? path : getApiUrl(path);
   let res;
   try {
     res = await fetch(url, { headers });
   } catch (networkErr) {
-    throw new Error(`Unable to download file: ${networkErr.message}`);
+    throw new Error(`Unable to load file: ${networkErr.message}`);
   }
 
   if (!res.ok) {
-    if (res.status === 401) {
-      tokenStore.clear();
-      window.dispatchEvent(new Event('mb_auth_expired'));
-    }
-    let message = `Download failed (HTTP ${res.status})`;
+    let message = res.status === 401
+      ? 'Session expired or invalid. Please sign in again.'
+      : `Request failed (HTTP ${res.status})`;
     try {
       const errJson = await res.json();
       if (errJson?.message) message = errJson.message;
     } catch {
       // non-JSON response
     }
-    throw new Error(message);
+    if (res.status === 401) {
+      tokenStore.clear();
+      window.dispatchEvent(new Event('mb_auth_expired'));
+    }
+    const error = new Error(message);
+    error.status = res.status;
+    throw error;
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) {
+    const errJson = await res.json().catch(() => ({}));
+    throw new Error(errJson?.message || 'Unexpected JSON response while loading PDF.');
   }
 
   const blob = await res.blob();
@@ -158,7 +170,13 @@ api.download = async (path, fallbackFilename = 'document.pdf') => {
   const match = disposition.match(/filename="?([^"]+)"?/i);
   const fileName = match?.[1] || fallbackFilename;
 
-  const blobUrl = window.URL.createObjectURL(blob);
+  return { blob, fileName, blobUrl: window.URL.createObjectURL(blob) };
+}
+
+api.fetchBlob = fetchAuthenticatedBlob;
+
+api.download = async (path, fallbackFilename = 'document.pdf') => {
+  const { fileName, blobUrl } = await fetchAuthenticatedBlob(path, fallbackFilename);
   const anchor = document.createElement('a');
   anchor.href = blobUrl;
   anchor.download = fileName;
@@ -167,6 +185,20 @@ api.download = async (path, fallbackFilename = 'document.pdf') => {
   anchor.click();
   anchor.remove();
   setTimeout(() => window.URL.revokeObjectURL(blobUrl), 2000);
+};
+
+export const resolveMediaUrl = (url) => {
+  if (!url || typeof url !== 'string') return url;
+  if (url.startsWith('/api/') || url.startsWith('/uploads/')) {
+    if (API_BASE.startsWith('http://') || API_BASE.startsWith('https://')) {
+      try {
+        return `${new URL(API_BASE).origin}${url}`;
+      } catch {
+        return url;
+      }
+    }
+  }
+  return url;
 };
 
 export const uploadImage = async (file) => {

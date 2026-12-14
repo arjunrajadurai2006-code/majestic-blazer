@@ -21,11 +21,11 @@
     },
     {
       "source": "/api/(.*)",
-      "destination": "https://majestic-blazer-production.up.railway.app/api/$1"
+      "destination": "https://majestic-blazer.onrender.com/api/$1"
     },
     {
       "source": "/uploads/(.*)",
-      "destination": "https://majestic-blazer-production.up.railway.app/uploads/$1"
+      "destination": "https://majestic-blazer.onrender.com/uploads/$1"
     },
     {
       "source": "/admin/assets/(.*)",

@@ -80,7 +80,7 @@ export default function TermsAndConditions() {
             <br /><br />
             <strong>Majestic Blazer Flagship Boutique</strong><br />
             Majestic Blazer Shop – First Floor, Shop No. 99/6, Sathy Rd, Opp. to Kumuran Hospital, Kurumbapalayam, Coimbatore - 641107<br />
-            Helpline: +91 8903238882 | Email: contact@majesticblazer.com
+            Helpline: +91 8903238882 | Email: majesticblazer04@gmail.com
           </p>
         </section>
       </div>

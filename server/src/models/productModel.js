@@ -338,6 +338,17 @@ export const update = async (id, p) => {
   }
 };
 
+export const updateStatus = async (id, isActive) => {
+  const { rows } = await pool.query(
+    `UPDATE products
+     SET is_active = $1, updated_at = CURRENT_TIMESTAMP
+     WHERE id = $2
+     RETURNING id`,
+    [Boolean(isActive), id]
+  );
+  return rows[0] ? rows[0].id : null;
+};
+
 /**
  * Permanently deletes a product while preserving all historical order items,
  * invoices, and payment records via immutable order-item snapshots and NULL links.
@@ -348,7 +359,7 @@ export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
     await client.query('BEGIN');
 
     const { rows: existing } = await client.query(
-      'SELECT id, name, slug, category_id FROM products WHERE id = $1 FOR UPDATE',
+      'SELECT id, name, slug, category_id, color, material FROM products WHERE id = $1 FOR UPDATE',
       [id]
     );
     if (!existing.length) {
@@ -426,7 +437,9 @@ export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
 
     await client.query('COMMIT');
     return {
+      removed: true,
       deleted: true,
+      archived: false,
       id: deletedRows[0].id,
       name: deletedRows[0].name,
       slug: deletedRows[0].slug,

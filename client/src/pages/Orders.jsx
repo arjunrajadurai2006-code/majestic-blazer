@@ -4,6 +4,7 @@ import { Package, ArrowRight } from 'lucide-react';
 import { api } from '../services/api';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import { useDocumentSeo } from '../utils/seo';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../utils/responsiveImage';
 import styles from './Orders.module.css';
 
 const DEFAULT_IMAGE = '/assets/products/imperial-navy-velvet-front.webp';
@@ -74,21 +75,18 @@ export default function Orders() {
 
               <div className={styles.itemList}>
                 {order.items?.map((item) => {
-                  const canLinkProduct = Boolean(item.productId && item.productSlug && item.productAvailable !== false);
+                  const canLinkProduct = !item.productDeleted && item.productSlug && item.productAvailable !== false;
                   return (
                     <div key={item.id} className={styles.itemRow}>
                       <img
-                        src={item.imageUrl || DEFAULT_IMAGE}
+                        src={resolveMediaUrl(item.imageUrl || FALLBACK_PRODUCT_IMAGE)}
                         alt={item.productName}
                         className={styles.itemImg}
                         loading="lazy"
                         decoding="async"
                         width="80"
                         height="100"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = DEFAULT_IMAGE;
-                        }}
+                        onError={handleImageError}
                       />
                       <div className={styles.itemInfo}>
                         {canLinkProduct ? (

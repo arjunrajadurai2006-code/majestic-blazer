@@ -14,7 +14,12 @@ export default function Categories() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+
+  // Reassign & Delete Modal State
+  const [reassignTarget, setReassignTarget] = useState(null);
+  const [reassignToId, setReassignToId] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   // Form State
@@ -109,29 +114,89 @@ export default function Categories() {
     }
   };
 
-  const handleDelete = (id, name, count) => {
-    if (count > 0) {
+  const handleToggleActive = async (category) => {
+    if (busyId === category.id) return;
+    try {
+      setBusyId(category.id);
+      setError('');
       setSuccess('');
-      setError(`Cannot delete category "${name}" because it contains ${count} product(s). Reassign or delete those products first.`);
+      const res = await api.patch(`/categories/${category.id}/status`, {
+        isActive: !category.is_active,
+      });
+      const updated = res?.data;
+      if (updated) {
+        setCategories(prev => prev.map(item => (item.id === category.id ? { ...item, is_active: updated.is_active } : item)));
+      } else {
+        await loadCategories();
+      }
+      setSuccess(res?.message || `Category "${category.name}" is now ${!category.is_active ? 'Active' : 'Hidden'}`);
+    } catch (err) {
+      setError(err.message || 'Failed to update category status');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDelete = (category) => {
+    if (busyId === category.id || deleting) return;
+    const totalCount = Number(category.total_products_count ?? category.products_count ?? 0);
+
+    if (totalCount > 0) {
+      const otherCategories = categories.filter(c => c.id !== category.id);
+      if (otherCategories.length === 0) {
+        setError(`Cannot delete "${category.name}" because it contains ${totalCount} product(s) and no other category exists to reassign them to. Create another category first.`);
+        return;
+      }
+      setError('');
+      setSuccess('');
+      setReassignTarget(category);
+      setReassignToId(String(otherCategories[0].id));
       return;
     }
-    setDeleteTarget({ id, name });
+
+    setDeleteTarget({ id: category.id, name: category.name });
   };
 
   const confirmDelete = async () => {
     if (!deleteTarget || deleting) return;
     try {
       setDeleting(true);
+      setBusyId(deleteTarget.id);
       setError('');
-      await api.delete(`/categories/${deleteTarget.id}`);
-      setSuccess('Category removed');
+      setSuccess('');
+      const res = await api.delete(`/categories/${deleteTarget.id}`);
+      setSuccess(res?.message || 'Category removed');
       setDeleteTarget(null);
-      loadCategories();
+      await loadCategories();
     } catch (err) {
       setError(err.message || 'Failed to delete category');
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmReassignDelete = async (e) => {
+    e.preventDefault();
+    if (!reassignTarget || !reassignToId || deleting) return;
+    try {
+      setDeleting(true);
+      setBusyId(reassignTarget.id);
+      setError('');
+      setSuccess('');
+      const res = await api.delete(`/categories/${reassignTarget.id}`, {
+        body: { reassignToCategoryId: Number(reassignToId) },
+      });
+      setReassignTarget(null);
+      setReassignToId('');
+      setSuccess(res?.message || 'Category deleted and products reassigned');
+      await loadCategories();
+    } catch (err) {
+      setError(err.message || 'Failed to reassign products and delete category');
+    } finally {
+      setDeleting(false);
+      setBusyId(null);
     }
   };
 
@@ -189,20 +254,35 @@ export default function Categories() {
                     </span>
                   </td>
                   <td>
-                    {c.is_active ? (
-                      <span className={`${styles.badge} ${styles.badgeSuccess}`}>Active</span>
-                    ) : (
-                      <span className={`${styles.badge} ${styles.badgeDanger}`}>Hidden</span>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(c)}
+                      disabled={busyId === c.id}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        cursor: busyId === c.id ? 'wait' : 'pointer',
+                        padding: 0,
+                        opacity: busyId === c.id ? 0.6 : 1,
+                      }}
+                      title="Click to toggle category visibility"
+                    >
+                      {c.is_active ? (
+                        <span className={`${styles.badge} ${styles.badgeSuccess}`}>Active</span>
+                      ) : (
+                        <span className={`${styles.badge} ${styles.badgeDanger}`}>Hidden</span>
+                      )}
+                    </button>
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button className={styles.btnSecondary} onClick={() => openEditModal(c)} title="Edit Category">
+                      <button className={styles.btnSecondary} onClick={() => openEditModal(c)} disabled={busyId === c.id} title="Edit Category">
                         <Edit2 size={14} />
                       </button>
                       <button
                         className={styles.btnDanger}
-                        onClick={() => handleDelete(c.id, c.name, c.total_products_count ?? c.products_count)}
+                        onClick={() => handleDelete(c)}
+                        disabled={busyId === c.id}
                         title="Delete Category"
                       >
                         <Trash2 size={14} />
@@ -221,6 +301,54 @@ export default function Categories() {
           </tbody>
         </table>
       </div>
+
+      {/* Reassign & Delete Category Modal */}
+      {reassignTarget && (
+        <div className={styles.modalBackdrop}>
+          <div className={styles.modalContent}>
+            <div className={styles.modalHeader}>
+              <h2>Reassign Products Before Deleting</h2>
+              <button className={styles.closeBtn} onClick={() => !deleting && setReassignTarget(null)}>×</button>
+            </div>
+
+            <form onSubmit={handleConfirmReassignDelete}>
+              <p style={{ marginBottom: '1rem', color: '#444444', lineHeight: 1.5 }}>
+                Category <strong>{reassignTarget.name}</strong> currently has{' '}
+                <strong>{reassignTarget.total_products_count ?? reassignTarget.products_count ?? 0}</strong>{' '}
+                associated product(s). Select another category to safely move those products before deleting{' '}
+                <strong>{reassignTarget.name}</strong>. No products or orders will be deleted.
+              </p>
+
+              <div className={styles.formGroup}>
+                <label>Reassign Products To *</label>
+                <select
+                  className={styles.input}
+                  required
+                  value={reassignToId}
+                  onChange={(e) => setReassignToId(e.target.value)}
+                >
+                  {categories
+                    .filter(c => c.id !== reassignTarget.id)
+                    .map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}{!c.is_active ? ' (Hidden)' : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className={styles.modalFooter}>
+                <button type="button" className={styles.btnSecondary} onClick={() => setReassignTarget(null)} disabled={deleting}>
+                  Cancel
+                </button>
+                <button type="submit" className={styles.btnDanger} disabled={deleting || !reassignToId}>
+                  {deleting ? 'Reassigning & Deleting...' : 'Reassign & Delete Category'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Add / Edit Modal */}
       {isModalOpen && (

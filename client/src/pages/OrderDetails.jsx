@@ -19,6 +19,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { api } from '../services/api';
+import { resolveMediaUrl } from '../utils/responsiveImage';
 import { useToast } from '../context/ToastContext';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import styles from './OrderDetails.module.css';
@@ -451,8 +452,8 @@ export default function OrderDetails() {
           <div className={styles.itemsList}>
             {order.items?.map((item) => {
               const itemTotal = Number(item.lineTotal ?? Number(item.unitPrice) * item.quantity);
-              const imageSrc = item.imageUrl || DEFAULT_IMAGE;
-              const canLinkProduct = Boolean(item.productId && item.productSlug && item.productAvailable !== false);
+              const imageSrc = resolveMediaUrl(item.imageUrl || DEFAULT_IMAGE);
+              const hasActiveLink = !item.productDeleted && Boolean(item.productSlug) && item.productAvailable !== false;
               const imgEl = (
                 <img
                   src={imageSrc}
@@ -471,7 +472,7 @@ export default function OrderDetails() {
 
               return (
                 <article key={item.id} className={styles.itemCard}>
-                  {canLinkProduct ? (
+                  {hasActiveLink ? (
                     <Link to={`/products/${item.productSlug}`} className={styles.itemImageLink}>
                       {imgEl}
                     </Link>
@@ -481,12 +482,14 @@ export default function OrderDetails() {
 
                   <div className={styles.itemDetails}>
                     <div className={styles.itemTitleRow}>
-                      {canLinkProduct ? (
+                      {hasActiveLink ? (
                         <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
                           {item.productName}
                         </Link>
                       ) : (
-                        <span className={styles.itemName}>{item.productName}</span>
+                        <span className={styles.itemName}>
+                          {item.productName}
+                        </span>
                       )}
                       <span className={styles.itemTotalAmount}>
                         ₹{itemTotal.toLocaleString('en-IN')}

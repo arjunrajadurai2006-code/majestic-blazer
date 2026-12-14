@@ -24,3 +24,13 @@ export const registerRules = [
 ];
 
 export const loginRules = [email, body('password').isString().notEmpty().withMessage('Enter your password')];
+
+export const resendOtpRules = [email];
+
+export const verifyOtpRules = [
+  email,
+  body('otp')
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage('Enter the 6-digit verification code'),
+];

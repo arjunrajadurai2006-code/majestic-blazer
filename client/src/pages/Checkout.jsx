@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Shield, CheckCircle2, Truck, MapPin, CreditCard, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,7 @@ import { useBackNavigation } from '../context/BackNavigationContext';
 import { api } from '../services/api';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
 import { useDocumentSeo } from '../utils/seo';
+import { FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../utils/responsiveImage';
 import styles from './Checkout.module.css';
 
 export default function Checkout() {
@@ -145,13 +146,29 @@ export default function Checkout() {
 
   // Payment
   const [paymentMethod, setPaymentMethod] = useState('razorpay'); // 'razorpay' | 'cod'
+  const [onlinePaymentsDisabled, setOnlinePaymentsDisabled] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [confirmedOrders, setConfirmedOrders] = useState([]);
+
+  useEffect(() => {
+    api.get('/payments/config')
+      .then((res) => {
+        if (res.data?.onlinePaymentsDisabled || res.data?.razorpayEnabled === false || res.data?.paymentsDisabled) {
+          setOnlinePaymentsDisabled(true);
+          setPaymentMethod('cod');
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleBackToAddress = useCallback(() => {
+    setStep(1);
+  }, []);
 
   // Dynamic Back navigation handling
   useBackNavigation({
     fallback: step === 3 ? '/orders' : '/cart',
-    customHandler: step === 2 ? () => setStep(1) : null,
+    customHandler: step === 2 ? handleBackToAddress : null,
     label: step === 2 ? 'Back to Address' : 'Back',
   });
 
@@ -249,15 +266,33 @@ export default function Checkout() {
       throw new Error('Razorpay SDK failed to load. Please verify your connection and try again.');
     }
 
+    const backendKey = (orderData.key || orderData.keyId || '').trim();
+    const fallbackKey = (import.meta.env.VITE_RAZORPAY_KEY_ID || '').trim();
+    const checkoutKey = backendKey || fallbackKey;
+    if (!checkoutKey) {
+      throw new Error('Razorpay payment key is not configured.');
+    }
+    if (backendKey && fallbackKey && backendKey !== fallbackKey) {
+      console.warn('[Razorpay Key Handoff] Backend key differs from VITE_RAZORPAY_KEY_ID fallback; using backend order key.', {
+        keyMatch: false,
+        checkoutUsesBackendKey: true,
+      });
+    } else {
+      console.info('[Razorpay Key Handoff]', {
+        keyMatch: Boolean(backendKey && checkoutKey === backendKey),
+        checkoutUsesBackendKey: Boolean(backendKey && checkoutKey === backendKey),
+      });
+    }
+
     return new Promise((resolve, reject) => {
       const options = {
-        key: orderData.key,
+        key: checkoutKey,
         amount: orderData.amount, // in paise
         currency: orderData.currency || 'INR',
         name: 'MAJESTIC BLAZER',
         description: 'Luxury Bespoke Menswear',
         image: '/favicon.ico',
-        order_id: orderData.id,
+        order_id: orderData.order_id || orderData.id,
         prefill: {
           name: orderData.customer?.name || userDetails?.fullName || userDetails?.name || '',
           email: orderData.customer?.email || userDetails?.email || '',
@@ -348,9 +383,14 @@ export default function Checkout() {
 
       setConfirmedOrders(orderResults);
       clearCart();
-      setStep(3); // confirmation step
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       success('Order placed successfully!');
+      const primaryOrderId = orderResults[0]?.id;
+      if (primaryOrderId) {
+        navigate(`/orders/${primaryOrderId}`, { replace: true });
+        return;
+      }
+      setStep(3); // fallback confirmation step
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     } catch (err) {
       toastError(err.response?.data?.message || err.message || 'Payment or order processing failed. Please try again.');
     } finally {
@@ -643,7 +683,7 @@ export default function Checkout() {
               <div className={styles.miniList}>
                 {items.map((i) => (
                   <div key={i.key} className={styles.miniItem}>
-                    <img src={i.imageUrl} alt={i.name} className={styles.miniImg} loading="lazy" decoding="async" width="50" height="64" />
+                    <img src={resolveMediaUrl(i.imageUrl || FALLBACK_PRODUCT_IMAGE)} alt={i.name} className={styles.miniImg} loading="lazy" decoding="async" width="50" height="64" onError={handleImageError} />
                     <div>
                       <strong>{i.name}</strong>
                       <span>Size: {i.size} • Qty: {i.quantity}</span>
@@ -673,17 +713,18 @@ export default function Checkout() {
             <h2>Select Payment Method</h2>
 
             <div className={styles.paymentMethods}>
-              <label className={`${styles.paymentCard} ${paymentMethod === 'razorpay' ? styles.paySelected : ''}`}>
+              <label className={`${styles.paymentCard} ${paymentMethod === 'razorpay' ? styles.paySelected : ''}`} style={onlinePaymentsDisabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
                 <input
                   type="radio"
                   name="paymentMethod"
                   checked={paymentMethod === 'razorpay'}
-                  onChange={() => setPaymentMethod('razorpay')}
+                  disabled={onlinePaymentsDisabled}
+                  onChange={() => !onlinePaymentsDisabled && setPaymentMethod('razorpay')}
                 />
                 <CreditCard size={24} className={styles.payIcon} />
                 <div>
                   <strong>Razorpay Secure Online Payment</strong>
-                  <span>Instant UPI (Google Pay, PhonePe, Paytm), Credit/Debit Cards, Net Banking</span>
+                  <span>{onlinePaymentsDisabled ? 'Currently unavailable — please choose Cash on Delivery or Boutique Collection' : 'Instant UPI (Google Pay, PhonePe, Paytm), Credit/Debit Cards, Net Banking'}</span>
                 </div>
               </label>
 

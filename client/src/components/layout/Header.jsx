@@ -2,13 +2,15 @@ import { useState, useRef, useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { 
   Search, ShoppingBag, Heart, User, Menu, X, ChevronDown, 
-  Package, Calendar, LogOut, AlertCircle
+  Package, Calendar, LogOut, AlertCircle, LayoutDashboard
 } from 'lucide-react';
 import Logo from '../common/Logo';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { useToast } from '../../context/ToastContext';
+import { api } from '../../services/api';
+import { ADMIN_APP_URL } from '../../config/urls';
 import styles from './Header.module.css';
 
 const NAV = [
@@ -83,6 +85,22 @@ export default function Header() {
     setAccountDropdownOpen(false);
     setMobileMenuOpen(false);
     setConfirmSignOutOpen(true);
+  };
+
+  const handleNavigateDashboard = async () => {
+    setAccountDropdownOpen(false);
+    setMobileMenuOpen(false);
+    const adminBase = ADMIN_APP_URL.replace(/\/$/, '');
+    try {
+      const res = await api('/auth/handoff/create', {
+        method: 'POST',
+        body: { targetApp: 'admin' },
+      });
+      const code = res.data?.handoffCode;
+      window.location.href = code ? `${adminBase}/?code=${encodeURIComponent(code)}` : `${adminBase}/`;
+    } catch {
+      window.location.href = `${adminBase}/`;
+    }
   };
 
   const handleConfirmSignOut = async () => {
@@ -202,6 +220,18 @@ export default function Header() {
                           <div className={styles.dropdownEmail}>{user.email}</div>
                         </div>
 
+                        {user.role === 'admin' && (
+                          <button
+                            type="button"
+                            className={styles.dropdownItem}
+                            onClick={handleNavigateDashboard}
+                            role="menuitem"
+                          >
+                            <LayoutDashboard size={15} />
+                            <span>Dashboard</span>
+                          </button>
+                        )}
+
                         <NavLink
                           to="/profile"
                           className={styles.dropdownItem}
@@ -317,6 +347,16 @@ export default function Header() {
                     </div>
 
                     <div className={styles.mobileAccountLinks}>
+                      {user.role === 'admin' && (
+                        <button
+                          type="button"
+                          className={styles.mobileSubLink}
+                          onClick={handleNavigateDashboard}
+                          style={{ background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer', width: '100%' }}
+                        >
+                          <LayoutDashboard size={16} /> Dashboard
+                        </button>
+                      )}
                       <NavLink to="/profile" className={styles.mobileSubLink} onClick={closeMobileMenu}>
                         <User size={16} /> Profile
                       </NavLink>

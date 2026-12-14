@@ -10,6 +10,7 @@ import { env } from './config/env.js';
 import routes from './routes/index.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { AppError } from './utils/AppError.js';
+import { getMediaByFilename } from './models/mediaModel.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,6 +21,8 @@ if (!fs.existsSync(uploadsDir)) {
 
 const app = express();
 
+// Trust the single Render/cloud reverse-proxy hop for accurate client IP rate limiting
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
 // Security Headers with Cross-Origin Resource Policy for image assets
@@ -31,6 +34,8 @@ app.use(
 
 // Explicit CORS allowlists: strict production origins and necessary local development origins
 const PRODUCTION_ORIGINS = [
+  'https://majesticblazer.in',
+  'https://www.majesticblazer.in',
   'https://majestic-blazer-id.vercel.app',
   'https://majestic-blazer.vercel.app',
   'https://majestic-blazer-miup.vercel.app',
@@ -100,6 +105,7 @@ export const corsOptions = {
 };
 
 app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 if (!env.isProd) app.use(morgan('dev'));
 
@@ -135,8 +141,23 @@ app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/admin/login', authLimiter);
 
-// Serve uploaded product photography statically
+// Serve uploaded product photography statically, falling back to PostgreSQL permanent media storage
 app.use('/uploads', express.static(uploadsDir));
+app.get('/uploads/:filename', async (req, res, next) => {
+  try {
+    const filename = path.basename(req.params.filename || '');
+    if (!filename || !/^[a-zA-Z0-9._-]+$/.test(filename)) return next();
+    const media = await getMediaByFilename(filename);
+    if (!media) return next();
+    res.setHeader('Content-Type', media.mimetype);
+    res.setHeader('Content-Length', media.size);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.send(media.data);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 // Razorpay webhook signature verification needs the raw unparsed body: keep this BEFORE express.json().
 app.use(['/api/payments/webhook', '/api/payments/razorpay/webhook'], express.raw({ type: '*/*' }));

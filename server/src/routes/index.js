@@ -14,6 +14,7 @@ import wishlistRoutes from './wishlistRoutes.js';
 import reviewRoutes from './reviewRoutes.js';
 import contactRoutes from './contactRoutes.js';
 import uploadRoutes from './uploadRoutes.js';
+import posRoutes from './posRoutes.js';
 
 const router = Router();
 router.use('/auth', authRoutes);
@@ -31,5 +32,6 @@ router.use('/wishlist', wishlistRoutes);
 router.use('/reviews', reviewRoutes);
 router.use('/contact', contactRoutes);
 router.use('/upload', uploadRoutes);
+router.use('/pos', posRoutes);
 
 export default router;

@@ -155,7 +155,9 @@ export default function Payments() {
                   </td>
                   <td>
                     <span style={{ textTransform: 'uppercase', fontSize: '0.8rem', color: '#111111', fontWeight: 600 }}>
-                      {p.provider}
+                      {p.provider_signature?.startsWith('pos_')
+                        ? `POS (${p.provider_signature.replace('pos_', '').replace('_', ' ')})`
+                        : p.provider}
                     </span>
                   </td>
                   <td>

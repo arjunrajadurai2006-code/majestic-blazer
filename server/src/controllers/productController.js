@@ -69,6 +69,20 @@ export const update = asyncHandler(async (req, res) => {
   res.json({ success: true, data: product });
 });
 
+export const updateStatus = asyncHandler(async (req, res) => {
+  if (typeof req.body?.isActive !== 'boolean') {
+    throw new AppError('isActive boolean is required', 400);
+  }
+  const id = await Product.updateStatus(req.params.id, req.body.isActive);
+  if (!id) throw new AppError('Product not found', 404);
+  const product = await Product.findById(id);
+  res.json({
+    success: true,
+    data: product,
+    message: product.is_active ? 'Product is now Active on storefront' : 'Product is now Hidden from storefront',
+  });
+});
+
 export const remove = asyncHandler(async (req, res) => {
   const result = await Product.remove(req.params.id, {
     actorId: req.user?.id || null,
@@ -78,12 +92,13 @@ export const remove = asyncHandler(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json({
     success: true,
+    archived: false,
     deleted: true,
     data: {
       id: result.id,
       name: result.name,
       slug: result.slug,
     },
-    message: `Product "${result.name}" permanently deleted`,
+    message: `Product "${result.name}" permanently deleted (historical orders preserved)`,
   });
 });

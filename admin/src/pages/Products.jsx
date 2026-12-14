@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
 import { Plus, Edit2, Trash2, Eye, Search, CheckCircle, XCircle, Upload } from 'lucide-react';
-import { api, uploadImage } from '../services/api';
+import { api, uploadImage, resolveMediaUrl } from '../services/api';
 import Pagination from '../components/Pagination';
 import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
@@ -245,6 +245,14 @@ export default function Products() {
     setFormData(prev => ({ ...prev, imageUrls: list.join('\n') }));
   };
 
+  const handleMoveImage = (index, direction) => {
+    const list = formData.imageUrls.split('\n').map(u => u.trim()).filter(Boolean);
+    const target = index + direction;
+    if (target < 0 || target >= list.length) return;
+    [list[index], list[target]] = [list[target], list[index]];
+    setFormData(prev => ({ ...prev, imageUrls: list.join('\n') }));
+  };
+
   const handleFileUpload = async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
@@ -268,11 +276,19 @@ export default function Products() {
       const uploadedUrls = [];
       for (const file of files) {
         const res = await uploadImage(file);
-        if (res?.data?.url) uploadedUrls.push(res.data.url);
+        if (!res?.data?.url) {
+          throw new Error(`Upload succeeded for "${file.name}" but no image URL was returned.`);
+        }
+        uploadedUrls.push(res.data.url);
       }
       if (uploadedUrls.length) {
+        const DEFAULT_PLACEHOLDER_IMG = '/assets/products/imperial-navy-velvet-front.webp';
         setFormData(prev => {
-          const existing = prev.imageUrls.split('\n').map(u => u.trim()).filter(Boolean);
+          const existing = prev.imageUrls
+            .split('\n')
+            .map(u => u.trim())
+            .filter(Boolean)
+            .filter(u => !(!editingProduct && u === DEFAULT_PLACEHOLDER_IMG));
           return {
             ...prev,
             imageUrls: [...existing, ...uploadedUrls].join('\n'),
@@ -427,14 +443,11 @@ export default function Products() {
     try {
       setBusyId(product.id);
       setError('');
-      await api.put(`/products/${product.id}`, {
-        categoryId: product.category_id,
-        name: product.name,
-        slug: product.slug,
+      setSuccess('');
+      const res = await api.patch(`/products/${product.id}/status`, {
         isActive: !product.is_active,
-        isPurchasable: product.is_purchasable,
-        salePrice: product.sale_price
       });
+      setSuccess(res?.message || `Product "${product.name}" is now ${!product.is_active ? 'Active' : 'Hidden'}`);
       await loadData();
     } catch (err) {
       setError(err.message || 'Failed to toggle status');
@@ -514,8 +527,17 @@ export default function Products() {
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                       <img
-                        src={p.image_url || p.primary_image || '/assets/products/imperial-navy-velvet-front.webp'}
+                        src={resolveMediaUrl(p.image_url || p.primary_image || '/assets/products/imperial-navy-velvet-front.webp')}
                         alt={p.name}
+                        loading="lazy"
+                        width="42"
+                        height="52"
+                        onError={(e) => {
+                          if (!e.currentTarget.dataset.fb) {
+                            e.currentTarget.dataset.fb = '1';
+                            e.currentTarget.src = '/assets/products/imperial-navy-velvet-front.webp';
+                          }
+                        }}
                         style={{ width: '42px', height: '52px', objectFit: 'cover', borderRadius: '2px', border: '1px solid #E5E5E5' }}
                       />
                       <div>
@@ -529,7 +551,8 @@ export default function Products() {
                   <td>
                     <button 
                       onClick={() => handleToggleActive(p)} 
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                      disabled={busyId === p.id}
+                      style={{ background: 'none', border: 'none', cursor: busyId === p.id ? 'wait' : 'pointer', padding: 0, opacity: busyId === p.id ? 0.6 : 1 }}
                       title="Toggle visibility"
                     >
                       {p.is_active ? (
@@ -541,7 +564,7 @@ export default function Products() {
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button className={styles.btnSecondary} onClick={() => openEditModal(p)} title="Edit Blazer">
+                      <button className={styles.btnSecondary} onClick={() => openEditModal(p)} disabled={busyId === p.id} title="Edit Blazer">
                         <Edit2 size={14} />
                       </button>
                       <button
@@ -758,12 +781,20 @@ export default function Products() {
                   />
                   {formData.imageUrls && (
                     <div style={{ display: 'flex', gap: '10px', marginTop: '8px', overflowX: 'auto', paddingBottom: '6px' }}>
-                      {formData.imageUrls.split('\n').map(u => u.trim()).filter(Boolean).map((u, i) => (
+                      {formData.imageUrls.split('\n').map(u => u.trim()).filter(Boolean).map((u, i, arr) => (
                         <div key={`${u}-${i}`} style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                           <div style={{ position: 'relative' }}>
                             <img
-                              src={u}
+                              src={resolveMediaUrl(u)}
                               alt={`Preview ${i + 1}`}
+                              width="64"
+                              height="78"
+                              onError={(e) => {
+                                if (!e.currentTarget.dataset.fb) {
+                                  e.currentTarget.dataset.fb = '1';
+                                  e.currentTarget.src = '/assets/products/imperial-navy-velvet-front.webp';
+                                }
+                              }}
                               style={{ width: '64px', height: '78px', objectFit: 'cover', borderRadius: '2px', border: i === 0 ? '2px solid #111111' : '1px solid #D4D4D4' }}
                             />
                             <button
@@ -781,16 +812,42 @@ export default function Products() {
                               </span>
                             )}
                           </div>
-                          {i > 0 && (
-                            <button
-                              type="button"
-                              className={`${styles.btnSecondary} ${styles.btnSmall}`}
-                              style={{ fontSize: '10px', padding: '2px 6px' }}
-                              onClick={() => handleSetPrimaryImage(i)}
-                            >
-                              Set Primary
-                            </button>
-                          )}
+                          <div style={{ display: 'flex', gap: '3px' }}>
+                            {i > 0 && (
+                              <button
+                                type="button"
+                                className={`${styles.btnSecondary} ${styles.btnSmall}`}
+                                style={{ fontSize: '10px', padding: '2px 5px' }}
+                                onClick={() => handleMoveImage(i, -1)}
+                                title="Move left"
+                                aria-label={`Move image ${i + 1} left`}
+                              >
+                                ←
+                              </button>
+                            )}
+                            {i > 0 && (
+                              <button
+                                type="button"
+                                className={`${styles.btnSecondary} ${styles.btnSmall}`}
+                                style={{ fontSize: '10px', padding: '2px 5px' }}
+                                onClick={() => handleSetPrimaryImage(i)}
+                              >
+                                Set Primary
+                              </button>
+                            )}
+                            {i < arr.length - 1 && (
+                              <button
+                                type="button"
+                                className={`${styles.btnSecondary} ${styles.btnSmall}`}
+                                style={{ fontSize: '10px', padding: '2px 5px' }}
+                                onClick={() => handleMoveImage(i, 1)}
+                                title="Move right"
+                                aria-label={`Move image ${i + 1} right`}
+                              >
+                                →
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
