@@ -9,9 +9,9 @@ const ORDER_STATUSES = ['pending', 'confirmed', 'shipped', 'delivered', 'cancell
 
 const PERMITTED_STATUS_TRANSITIONS = {
   pending: ['pending', 'confirmed', 'cancelled'],
-  confirmed: ['confirmed', 'shipped', 'delivered', 'cancelled', 'refunded'],
-  shipped: ['shipped', 'delivered', 'cancelled', 'refunded'],
-  delivered: ['delivered', 'refunded'],
+  confirmed: ['confirmed', 'shipped', 'delivered', 'cancelled'],
+  shipped: ['shipped', 'delivered', 'cancelled'],
+  delivered: ['delivered'],
   cancelled: ['cancelled'],
   refunded: ['refunded'],
 };

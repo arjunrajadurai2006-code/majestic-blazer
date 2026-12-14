@@ -19,7 +19,7 @@ export default function Checkout() {
     noindex: true,
   });
   const { user } = useAuth();
-  const { items, buySubtotal, rentSubtotal, depositSubtotal, discount, totalPayable, clearCart } = useCart();
+  const { items, buySubtotal, rentSubtotal, depositSubtotal, discount, appliedCoupon, clearCart } = useCart();
   const { success, error: toastError } = useToast();
   const navigate = useNavigate();
 
@@ -144,9 +144,10 @@ export default function Checkout() {
     }
   };
 
-  // Payment
+  // Payment & store pricing preview
   const [paymentMethod, setPaymentMethod] = useState('razorpay'); // 'razorpay' | 'cod'
   const [onlinePaymentsDisabled, setOnlinePaymentsDisabled] = useState(false);
+  const [storeRates, setStoreRates] = useState({ taxPercentage: 0, shippingFee: 0 });
   const [isProcessing, setIsProcessing] = useState(false);
   const [confirmedOrders, setConfirmedOrders] = useState([]);
 
@@ -157,6 +158,17 @@ export default function Checkout() {
           setOnlinePaymentsDisabled(true);
           setPaymentMethod('cod');
         }
+      })
+      .catch(() => {});
+
+    api.get('/settings')
+      .then((res) => {
+        const taxPct = Number(res.data?.tax_percentage ?? 0);
+        const shipFee = Number(res.data?.shipping_fee ?? 0);
+        setStoreRates({
+          taxPercentage: Number.isFinite(taxPct) && taxPct >= 0 && taxPct <= 100 ? taxPct : 0,
+          shippingFee: Number.isFinite(shipFee) && shipFee >= 0 ? shipFee : 0,
+        });
       })
       .catch(() => {});
   }, []);
@@ -194,6 +206,14 @@ export default function Checkout() {
   }
 
   const buyItems = items;
+  const subtotalPaise = Math.round(buySubtotal * 100);
+  const discountPaise = Math.min(subtotalPaise, Math.round(discount * 100));
+  const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
+  const taxPaise = Math.round((taxablePaise * storeRates.taxPercentage) / 100);
+  const shippingPaise = deliveryType === 'pickup' ? 0 : Math.round(storeRates.shippingFee * 100);
+  const serverPreviewTax = taxPaise / 100;
+  const serverPreviewShipping = shippingPaise / 100;
+  const serverPreviewTotal = Math.max(0, (taxablePaise + taxPaise + shippingPaise) / 100);
 
   const handleContinueToPayment = () => {
     if (deliveryType === 'delivery') {
@@ -360,8 +380,7 @@ export default function Checkout() {
           items: buyItems.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
           addressId: deliveryType === 'delivery' ? finalAddressId : null,
           deliveryType,
-          discount,
-          shipping: 0,
+          couponCode: appliedCoupon?.code || null,
           notes: orderNotes || null,
         };
         const orderRes = await api.post('/orders', orderPayload);
@@ -698,7 +717,7 @@ export default function Checkout() {
               <div className={styles.miniTotals}>
                 <div className={styles.miniRow}>
                   <span>Payable Total:</span>
-                  <strong>₹{totalPayable.toLocaleString('en-IN')}</strong>
+                  <strong>₹{serverPreviewTotal.toLocaleString('en-IN')}</strong>
                 </div>
               </div>
             </div>
@@ -753,16 +772,24 @@ export default function Checkout() {
                 {discount > 0 && (
                   <div className={`${styles.reviewRow} ${styles.goldRow}`}>
                     <span>Promotional Discount:</span>
-                    <strong>–₹{discount.toLocaleString('en-IN')}</strong>
+                    <strong>–₹{(discountPaise / 100).toLocaleString('en-IN')}</strong>
+                  </div>
+                )}
+                {serverPreviewTax > 0 && (
+                  <div className={styles.reviewRow}>
+                    <span>Taxes & GST ({storeRates.taxPercentage}%):</span>
+                    <strong>₹{serverPreviewTax.toLocaleString('en-IN')}</strong>
                   </div>
                 )}
                 <div className={styles.reviewRow}>
                   <span>Delivery / Courier:</span>
-                  <strong className={styles.freeText}>Complimentary</strong>
+                  <strong className={serverPreviewShipping === 0 ? styles.freeText : undefined}>
+                    {serverPreviewShipping === 0 ? 'Complimentary' : `₹${serverPreviewShipping.toLocaleString('en-IN')}`}
+                  </strong>
                 </div>
                 <div className={styles.reviewTotalRow}>
                   <span>Total Payable Today:</span>
-                  <span className={styles.totalBig}>₹{totalPayable.toLocaleString('en-IN')}</span>
+                  <span className={styles.totalBig}>₹{serverPreviewTotal.toLocaleString('en-IN')}</span>
                 </div>
               </div>
             </div>
@@ -782,7 +809,7 @@ export default function Checkout() {
                 onClick={handlePlaceOrder}
                 disabled={isProcessing}
               >
-                <span>{isProcessing ? 'Confirming with Atelier...' : `Confirm & Pay ₹${totalPayable.toLocaleString('en-IN')}`}</span>
+                <span>{isProcessing ? 'Confirming with Atelier...' : `Confirm & Pay ₹${serverPreviewTotal.toLocaleString('en-IN')}`}</span>
                 <ArrowRight size={18} />
               </button>
             </div>

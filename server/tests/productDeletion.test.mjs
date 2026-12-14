@@ -232,9 +232,33 @@ function createInMemoryDb() {
       return { rows: [{ id }], rowCount: 1 };
     }
 
+    if (sql.startsWith('SELECT id, sku, size, stock_quantity FROM product_variants WHERE product_id = $1')) {
+      const pid = Number(params[0]);
+      const rows = state.product_variants
+        .filter((v) => v.product_id === pid)
+        .sort((a, b) => a.id - b.id);
+      return { rows, rowCount: rows.length };
+    }
     if (sql.startsWith('SELECT id, name, slug, category_id, color, material FROM products WHERE id = $1')) {
       const p = state.products.find((x) => x.id === Number(params[0]));
       return { rows: p ? [{ id: p.id, name: p.name, slug: p.slug, category_id: p.category_id, color: p.color, material: p.material }] : [], rowCount: p ? 1 : 0 };
+    }
+    if (sql.includes('FROM inventory_reservations ir LEFT JOIN orders o ON o.id = ir.order_id') && sql.includes('ir.product_id = $1')) {
+      const pid = Number(params[0]);
+      const variantIds = new Set(state.product_variants.filter((v) => v.product_id === pid).map((v) => v.id));
+      const now = Date.now();
+      const blocking = state.inventory_reservations
+        .filter((r) => (r.product_id === pid || variantIds.has(r.variant_id)) && r.status === 'active')
+        .filter((r) => {
+          const ord = state.orders.find((o) => o.id === r.order_id);
+          const unexpired = new Date(r.expires_at).getTime() > now;
+          return unexpired || !ord || !['cancelled', 'delivered', 'refunded'].includes(ord.status);
+        })
+        .map((r) => {
+          const ord = state.orders.find((o) => o.id === r.order_id);
+          return { ...r, order_number: ord?.order_number || null, order_status: ord?.status || null };
+        });
+      return { rows: blocking, rowCount: blocking.length };
     }
     if (sql.startsWith('UPDATE order_items oi SET product_name =')) {
       const pid = Number(params[0]);
@@ -275,6 +299,17 @@ function createInMemoryDb() {
         if (removedVariantIds.has(oi.variant_id)) oi.variant_id = null;
       }
       return { rows: [{ id: deleted.id, name: deleted.name, slug: deleted.slug, category_id: deleted.category_id }], rowCount: 1 };
+    }
+
+    // Store settings & addresses lookups
+    if (sql.includes('FROM store_settings WHERE key IN') || sql.includes('FROM settings WHERE key IN')) {
+      return {
+        rows: [
+          { key: 'tax_percentage', value: '0' },
+          { key: 'shipping_fee', value: '0' },
+        ],
+        rowCount: 2,
+      };
     }
 
     // Order creation & reservation
@@ -578,7 +613,14 @@ test('Test B: Delete a previously ordered product while preserving historical or
   assert.equal(orderRes.status, 201);
   const order = orderRes.body.data;
 
-  // Record payment manually in mock state to verify financial record preservation
+  // Record payment manually in mock state and finalize order/reservation so order represents a completed purchase
+  const paidOrder = mockDb.state.orders.find((o) => o.id === order.id);
+  if (paidOrder) paidOrder.status = 'confirmed';
+  for (const r of mockDb.state.inventory_reservations) {
+    if (r.order_id === order.id && r.status === 'active') {
+      r.status = 'completed';
+    }
+  }
   mockDb.state.payments.push({
     id: 901,
     order_id: order.id,

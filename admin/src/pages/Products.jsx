@@ -157,7 +157,7 @@ export default function Products() {
         variants: allSizes.map(s => ({
           size: s,
           sku: vMap[s]?.sku || buildDefaultSku(full.slug, s),
-          stockQuantity: vMap[s]?.stock_quantity ?? 0
+          stockQuantity: vMap[s]?.physical_stock ?? vMap[s]?.stock_quantity ?? 0
         }))
       });
       setIsModalOpen(true);

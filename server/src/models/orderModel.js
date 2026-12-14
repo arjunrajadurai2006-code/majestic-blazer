@@ -1,8 +1,43 @@
 import { pool } from '../config/db.js';
 import { AppError } from '../utils/AppError.js';
+import { runInTransaction } from '../utils/transaction.js';
 import * as Reservation from './reservationModel.js';
+import * as Coupon from './couponModel.js';
 import { sendOrderShippedEmail } from '../services/emailService.js';
-import { ORDER_STATUSES, PERMITTED_STATUS_TRANSITIONS } from '../validators/orderValidators.js';
+import {
+  ORDER_STATUSES,
+  PERMITTED_STATUS_TRANSITIONS,
+  normalizeAndValidateOrderInput,
+} from '../validators/orderValidators.js';
+
+async function loadCheckoutRates(client) {
+  const rateMap = {};
+  const { rows: storeRows } = await client.query(
+    "SELECT key, value FROM store_settings WHERE key IN ('tax_percentage', 'shipping_fee')"
+  );
+  for (const row of storeRows) {
+    rateMap[row.key] = row.value;
+  }
+
+  if (rateMap.tax_percentage === undefined || rateMap.shipping_fee === undefined) {
+    const { rows: legacyRows } = await client.query(
+      "SELECT key, value FROM settings WHERE key IN ('tax_percentage', 'shipping_fee')"
+    );
+    for (const row of legacyRows) {
+      if (rateMap[row.key] === undefined) {
+        rateMap[row.key] = row.value;
+      }
+    }
+  }
+
+  const parsedTax = Number(rateMap.tax_percentage ?? 0);
+  const taxRate = Number.isFinite(parsedTax) && parsedTax >= 0 && parsedTax <= 100 ? parsedTax : 0;
+
+  const parsedShipping = Number(rateMap.shipping_fee ?? 0);
+  const shippingFeeRupees = Number.isFinite(parsedShipping) && parsedShipping >= 0 ? parsedShipping : 0;
+
+  return { taxRate, shippingFeeRupees };
+}
 
 export const initOrderItemSnapshotSchema = async () => {
   await pool.query(`
@@ -89,30 +124,48 @@ export const initOrderItemSnapshotSchema = async () => {
   `);
 };
 
-export const create = async (userId, {
-  items,
-  addressId = null,
-  deliveryType = 'delivery',
-  shippingAddress = null,
-  discount = 0,
-  tax = 0,
-  shipping = 0,
-  notes = null,
-  paymentMethod = 'razorpay',
-}) => {
-  if (!items || !items.length) {
-    throw new AppError('Order must contain at least one item', 400);
+export const create = async (userId, rawPayload = {}) => {
+  const authenticatedUserId = Number(userId);
+  if (!Number.isSafeInteger(authenticatedUserId) || authenticatedUserId <= 0) {
+    throw new AppError('Authenticated user is required', 401);
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  // Strictly validate quantities, merge duplicates, and ignore any client financial fields
+  const {
+    items: normalizedItems,
+    addressId,
+    deliveryType,
+    shippingAddress,
+    couponCode,
+    notes,
+  } = normalizeAndValidateOrderInput(rawPayload);
 
-    let subtotal = 0;
+  return runInTransaction('Order.create', async (client) => {
+    // Enforce address ownership inside the transaction whenever addressId is supplied
+    let resolvedAddressId = null;
+    let resolvedShippingAddress = shippingAddress;
+    if (addressId !== null) {
+      const { rows: addrRows } = await client.query(
+        'SELECT id, user_id, line1, line2, city, state, pincode FROM addresses WHERE id = $1 AND user_id = $2 LIMIT 1',
+        [addressId, authenticatedUserId]
+      );
+      if (!addrRows.length) {
+        throw new AppError('Selected delivery address does not exist or does not belong to your account', 403);
+      }
+      const addr = addrRows[0];
+      if (deliveryType === 'delivery') {
+        resolvedAddressId = addr.id;
+        if (!resolvedShippingAddress) {
+          resolvedShippingAddress = `${addr.line1}${addr.line2 ? `, ${addr.line2}` : ''}, ${addr.city}, ${addr.state} - ${addr.pincode}`;
+        }
+      }
+    }
+
+    let subtotalPaise = 0;
     const validatedItems = [];
 
-    for (const item of items) {
-      // 1. Lock variant row to serialize concurrent checks
+    for (const item of normalizedItems) {
+      // 1. Lock variant row in deterministic variantId order to serialize concurrent checks
       const { rows: variantRows } = await client.query(
         `SELECT pv.*, p.name AS product_name, p.slug AS product_slug,
            p.color AS product_color, p.material AS product_material,
@@ -131,8 +184,11 @@ export const create = async (userId, {
       );
 
       const variant = variantRows[0];
-      if (!variant || !variant.is_active || !variant.is_purchasable) {
-        throw new AppError(`Item "${item.name || 'product'}" is not available for purchase`, 400);
+      if (!variant) {
+        throw new AppError(`Selected product variant (#${item.variantId}) is unavailable or does not exist`, 400);
+      }
+      if (!variant.is_active || !variant.is_purchasable) {
+        throw new AppError(`Item "${variant.product_name}" is not available for purchase`, 400);
       }
 
       // 2. Calculate true available stock (physical stock minus active unexpired reservations)
@@ -154,9 +210,12 @@ export const create = async (userId, {
         );
       }
 
-      const unitPrice = Number(variant.sale_price);
-      const lineTotal = Number((unitPrice * item.quantity).toFixed(2));
-      subtotal += lineTotal;
+      const unitPricePaise = Math.round(Number(variant.sale_price) * 100);
+      if (!Number.isFinite(unitPricePaise) || unitPricePaise < 0) {
+        throw new AppError(`Invalid authoritative pricing configured for "${variant.product_name}"`, 500);
+      }
+      const lineTotalPaise = unitPricePaise * item.quantity;
+      subtotalPaise += lineTotalPaise;
 
       validatedItems.push({
         productId: variant.product_id,
@@ -170,16 +229,37 @@ export const create = async (userId, {
         color: variant.product_color || null,
         material: variant.product_material || null,
         quantity: item.quantity,
-        unitPrice,
+        unitPrice: unitPricePaise / 100,
         discountAmount: 0,
         taxAmount: 0,
-        lineTotal,
+        lineTotal: lineTotalPaise / 100,
       });
 
       // NOTE: Stock is NOT decremented here! It is temporarily reserved with a 15-minute expiry.
     }
 
-    const total = Math.max(0, subtotal - Number(discount) + Number(tax) + Number(shipping));
+    // 3. Server-side coupon validation & transactional usage increment
+    let discountPaise = 0;
+    let appliedCouponCode = null;
+    if (couponCode) {
+      const redeemed = await Coupon.redeemForOrderTransaction(client, couponCode, subtotalPaise);
+      discountPaise = redeemed.discountPaise;
+      appliedCouponCode = redeemed.code;
+    }
+
+    // 4. Authoritative server-side tax and shipping computation in integer paise
+    const { taxRate, shippingFeeRupees } = await loadCheckoutRates(client);
+    const taxablePaise = Math.max(0, subtotalPaise - discountPaise);
+    const taxPaise = Math.round((taxablePaise * taxRate) / 100);
+    const shippingPaise = deliveryType === 'pickup' ? 0 : Math.round(shippingFeeRupees * 100);
+    const totalPaise = Math.max(0, subtotalPaise - discountPaise + taxPaise + shippingPaise);
+
+    const subtotal = subtotalPaise / 100;
+    const discount = discountPaise / 100;
+    const tax = taxPaise / 100;
+    const shipping = shippingPaise / 100;
+    const total = totalPaise / 100;
+
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const orderNumber = `MB-ORD-${Date.now().toString().slice(-6)}-${randomSuffix}`;
 
@@ -191,10 +271,10 @@ export const create = async (userId, {
       RETURNING *`,
       [
         orderNumber,
-        userId,
-        addressId,
+        authenticatedUserId,
+        resolvedAddressId,
         deliveryType,
-        shippingAddress ? (typeof shippingAddress === 'string' ? shippingAddress : JSON.stringify(shippingAddress)) : null,
+        resolvedShippingAddress,
         subtotal,
         discount,
         tax,
@@ -234,15 +314,15 @@ export const create = async (userId, {
       );
     }
 
-    // 3. Atomically create 15-minute inventory reservations
+    // 5. Atomically create 15-minute inventory reservations
     await Reservation.reserveInventory({
-      userId,
+      userId: authenticatedUserId,
       orderId: order.id,
       items: validatedItems,
       expiryMinutes: 15,
     }, client);
 
-    // Auto-create invoice record
+    // Auto-create invoice record with authoritative totals
     const invoiceNumber = `INV-${Date.now().toString().slice(-6)}-${randomSuffix}`;
     await client.query(
       `INSERT INTO invoices (invoice_number, order_id, amount, invoice_data)
@@ -253,7 +333,9 @@ export const create = async (userId, {
         order.total,
         JSON.stringify({
           orderNumber,
-          customerDetails: { userId },
+          customerDetails: { userId: authenticatedUserId },
+          couponCode: appliedCouponCode,
+          shippingAddress: resolvedShippingAddress,
           subtotal,
           discount,
           tax,
@@ -264,14 +346,8 @@ export const create = async (userId, {
       ]
     );
 
-    await client.query('COMMIT');
     return order;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 };
 
 export const listMine = async (userId) => {
@@ -312,7 +388,7 @@ export const getById = async (id, userId = null) => {
   const isNumeric = /^\d+$/.test(String(id || '').trim());
   const where = [isNumeric ? 'o.id = $1' : 'o.order_number = $1'];
   const params = [isNumeric ? parseInt(id, 10) : String(id || '').trim()];
-  if (userId) {
+  if (userId !== null && userId !== undefined) {
     where.push(`o.user_id = $${params.length + 1}`);
     params.push(userId);
   }
@@ -354,7 +430,7 @@ export const getById = async (id, userId = null) => {
        (SELECT i.invoice_number FROM invoices i WHERE i.order_id = o.id LIMIT 1) AS invoice_number
      FROM orders o
      JOIN users u ON u.id = o.user_id
-     LEFT JOIN addresses a ON a.id = o.address_id
+     LEFT JOIN addresses a ON a.id = o.address_id AND a.user_id = o.user_id
      WHERE ${where.join(' AND ')} LIMIT 1`,
     params
   );
@@ -405,17 +481,334 @@ export const listAll = async ({ status, search, page = 1, limit = 20 }) => {
   return { items, total };
 };
 
+export const VALID_CANCELLATION_REASONS = [
+  'Ordered incorrect size',
+  'Event rescheduled',
+  'Selected alternate blazer style',
+  'Delivery timing no longer suitable',
+  'Other',
+];
+
+export const formatCancellationReason = ({ reason = null, explanation = null, notes = null } = {}) => {
+  if (reason) {
+    if (!VALID_CANCELLATION_REASONS.includes(reason)) {
+      throw new AppError(
+        `Invalid cancellation reason. Allowed reasons: ${VALID_CANCELLATION_REASONS.join(', ')}`,
+        400
+      );
+    }
+    const cleanExplanation = typeof explanation === 'string' ? explanation.trim().slice(0, 500) : '';
+    if (reason === 'Other' && cleanExplanation) {
+      return `Cancelled: Other - ${cleanExplanation}`;
+    }
+    if (cleanExplanation) {
+      return `Cancelled: ${reason} - ${cleanExplanation}`;
+    }
+    return `Cancelled: ${reason}`;
+  }
+  if (notes) {
+    return String(notes).trim().slice(0, 500);
+  }
+  return 'Cancelled by customer';
+};
+
+export async function restockOrderVariantsSorted(client, orderId) {
+  const { rows: orderItems } = await client.query(
+    'SELECT variant_id, quantity FROM order_items WHERE order_id = $1 ORDER BY variant_id ASC',
+    [orderId]
+  );
+  const qtyByVariant = new Map();
+  for (const item of orderItems) {
+    if (item.variant_id) {
+      const vid = Number(item.variant_id);
+      qtyByVariant.set(vid, (qtyByVariant.get(vid) || 0) + Number(item.quantity || 0));
+    }
+  }
+  const sortedVariantIds = Array.from(qtyByVariant.keys()).sort((a, b) => a - b);
+  for (const vid of sortedVariantIds) {
+    const qty = qtyByVariant.get(vid);
+    await client.query('SELECT id FROM product_variants WHERE id = $1 FOR UPDATE', [vid]);
+    await client.query(
+      'UPDATE product_variants SET stock_quantity = stock_quantity + $1 WHERE id = $2',
+      [qty, vid]
+    );
+  }
+}
+
+async function lockOrderPaymentsForUpdate(client, orderId) {
+  const { rows } = await client.query(
+    'SELECT id, order_id, provider, status, amount, refund_status, refund_amount FROM payments WHERE order_id = $1 ORDER BY id ASC FOR UPDATE',
+    [orderId]
+  );
+  return rows;
+}
+
+async function applyOrderCancellationInTx(
+  client,
+  order,
+  lockedPayments,
+  { restock = null, actorRole = 'admin' } = {}
+) {
+  if (actorRole !== 'admin' && lockedPayments.some((p) => p.status === 'paid')) {
+    throw new AppError(
+      'Order cannot be cancelled because payment has already been captured. Please request a refund.',
+      409
+    );
+  }
+
+  let didRestock = false;
+  let stockPolicyNote = null;
+
+  // Canonical lock order: orders -> payments -> product_variants (ASC) -> inventory_reservations (ASC)
+  if (order.status === 'confirmed') {
+    await restockOrderVariantsSorted(client, order.id);
+    didRestock = true;
+    stockPolicyNote = 'Physical stock restored to atelier inventory';
+  } else if (order.status === 'shipped') {
+    if (restock === true) {
+      await restockOrderVariantsSorted(client, order.id);
+      didRestock = true;
+      stockPolicyNote = 'Shipped order cancelled & restocked following physical atelier inspection';
+    } else {
+      stockPolicyNote = 'Shipped order cancelled: Item in transit (RTO). Physical stock withheld pending atelier return inspection';
+    }
+  }
+
+  const { rows: lockedReservations } = await client.query(
+    'SELECT * FROM inventory_reservations WHERE order_id = $1 ORDER BY variant_id ASC, id ASC FOR UPDATE',
+    [order.id]
+  );
+
+  if (order.status === 'pending' && lockedReservations.some((r) => r.status === 'completed')) {
+    throw new AppError(
+      'Order inventory reservations are already completed and cannot be released as a pending order.',
+      409
+    );
+  }
+
+  if (lockedReservations.some((r) => r.status === 'active')) {
+    await Reservation.releaseReservationsForOrder(order.id, 'released', client);
+  }
+
+  await client.query(
+    "UPDATE payments SET status = 'failed' WHERE order_id = $1 AND provider = 'cod' AND status = 'created'",
+    [order.id]
+  );
+
+  return { didRestock, stockPolicyNote };
+}
+
+/**
+ * Synchronizes an already-locked order when a full gateway-confirmed refund completes.
+ * Caller MUST hold a FOR UPDATE lock on the order row inside the same transaction.
+ */
+export const applyConfirmedOrderRefundTransition = async (
+  client,
+  lockedOrder,
+  {
+    paymentId = null,
+    restock = null,
+    isFullRefund = false,
+    actorId = null,
+    actorRole = 'system',
+    reqIp = null,
+  } = {}
+) => {
+  if (!lockedOrder || !isFullRefund) {
+    return { orderUpdated: false, didRestock: false, status: lockedOrder?.status || null };
+  }
+
+  if (lockedOrder.status === 'cancelled' || lockedOrder.status === 'refunded') {
+    // Cancelled orders already released reservations / restocked at cancellation time;
+    // already refunded orders must never restock a second time.
+    return { orderUpdated: false, didRestock: false, status: lockedOrder.status };
+  }
+
+  let didRestock = false;
+  let stockPolicyNote = 'Full gateway refund recorded';
+
+  if (lockedOrder.status === 'confirmed') {
+    if (restock !== false) {
+      await restockOrderVariantsSorted(client, lockedOrder.id);
+      didRestock = true;
+      stockPolicyNote = 'Physical stock restored to atelier inventory on pre-dispatch refund';
+    } else {
+      stockPolicyNote = 'Pre-dispatch refund recorded without automatic restock';
+    }
+  } else if (lockedOrder.status === 'shipped' || lockedOrder.status === 'delivered') {
+    if (restock === true) {
+      await restockOrderVariantsSorted(client, lockedOrder.id);
+      didRestock = true;
+      stockPolicyNote = `Physical stock restored upon inspected ${lockedOrder.status} refund`;
+    } else {
+      stockPolicyNote = `${lockedOrder.status} order refunded; stock withheld pending atelier inspection`;
+    }
+  }
+
+  const { rows: lockedReservations } = await client.query(
+    'SELECT * FROM inventory_reservations WHERE order_id = $1 ORDER BY variant_id ASC, id ASC FOR UPDATE',
+    [lockedOrder.id]
+  );
+  if (lockedReservations.some((r) => r.status === 'active')) {
+    await Reservation.releaseReservationsForOrder(lockedOrder.id, 'released', client);
+  }
+
+  const { rows: updatedRows } = await client.query(
+    `UPDATE orders
+     SET status = 'refunded', updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1
+     RETURNING *`,
+    [lockedOrder.id]
+  );
+
+  await client.query(
+    `INSERT INTO audit_logs (
+      user_id, action, entity_type, entity_id, details, ip_address, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+    [
+      actorId,
+      'ORDER_REFUNDED',
+      'orders',
+      String(lockedOrder.id),
+      JSON.stringify({
+        orderId: lockedOrder.id,
+        orderNumber: lockedOrder.order_number,
+        previousStatus: lockedOrder.status,
+        newStatus: 'refunded',
+        paymentId,
+        didRestock,
+        stockPolicyNote,
+        actorRole,
+      }),
+      reqIp || null,
+    ]
+  );
+
+  return {
+    orderUpdated: true,
+    didRestock,
+    order: updatedRows[0] || lockedOrder,
+    status: 'refunded',
+  };
+};
+
+export const cancel = async (
+  id,
+  {
+    actorId = null,
+    actorRole = 'customer',
+    reason = null,
+    explanation = null,
+    notes = null,
+    reqIp = null,
+    restock = null,
+  } = {},
+  externalClient = null
+) => {
+  const formattedReason = formatCancellationReason({ reason, explanation, notes });
+
+  return runInTransaction(
+    'Order.cancel',
+    async (client) => {
+      const isNumeric = /^\d+$/.test(String(id || '').trim());
+      const whereClause = isNumeric ? 'WHERE id = $1' : 'WHERE order_number = $1';
+      const whereParam = isNumeric ? parseInt(id, 10) : String(id || '').trim();
+
+      // 1. Acquire authoritative FOR UPDATE lock on orders FIRST before checking ownership/status/notes
+      const { rows: existing } = await client.query(
+        `SELECT * FROM orders ${whereClause} FOR UPDATE`,
+        [whereParam]
+      );
+      if (!existing.length) {
+        throw new AppError('Order not found', 404);
+      }
+
+      const order = existing[0];
+      if (actorRole !== 'admin' && Number(order.user_id) !== Number(actorId)) {
+        throw new AppError('You do not have permission to cancel this order', 403);
+      }
+
+      // Idempotent return inside lock so concurrent cancellations never double-restock or 409
+      if (order.status === 'cancelled') {
+        return { order, alreadyCancelled: true };
+      }
+
+      if (actorRole !== 'admin' && order.status !== 'pending') {
+        throw new AppError('Only pending orders can be cancelled by customers', 400);
+      }
+
+      if (order.status === 'delivered') {
+        throw new AppError(
+          'Cannot cancel a delivered order. Delivered orders can only be refunded upon return via /api/payments/:id/refund.',
+          409
+        );
+      }
+      if (order.status === 'refunded') {
+        throw new AppError('Cannot modify a refunded order. Refunded orders are terminal and cannot be reopened.', 409);
+      }
+
+      // 2. Acquire FOR UPDATE lock on payments SECOND
+      const lockedPayments = await lockOrderPaymentsForUpdate(client, order.id);
+
+      // 3 & 4. Restock variants (ASC) and lock/release reservations inside shared cancellation helper
+      const { didRestock, stockPolicyNote } = await applyOrderCancellationInTx(client, order, lockedPayments, {
+        restock,
+        actorRole,
+      });
+
+      let updatedNotes = formattedReason;
+      if (order.notes && !String(order.notes).startsWith('Cancelled')) {
+        updatedNotes = `${formattedReason} | Original fitting notes: ${order.notes}`;
+      }
+
+      const { rows: updated } = await client.query(
+        `UPDATE orders SET
+          status = 'cancelled',
+          notes = COALESCE($1, notes),
+          updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2
+         RETURNING *`,
+        [updatedNotes || null, order.id]
+      );
+
+      await client.query(
+        `INSERT INTO audit_logs (
+          user_id, action, entity_type, entity_id, details, ip_address, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+        [
+          actorId,
+          'ORDER_CANCELLED',
+          'orders',
+          String(order.id),
+          JSON.stringify({
+            orderId: order.id,
+            orderNumber: order.order_number,
+            previousStatus: order.status,
+            newStatus: 'cancelled',
+            actionSource: actorRole === 'admin' ? 'admin_portal' : 'customer_storefront',
+            actorId,
+            actorRole,
+            reason: formattedReason,
+            didRestock,
+            stockPolicyNote,
+          }),
+          reqIp || null,
+        ]
+      );
+
+      return { order: updated[0], alreadyCancelled: false };
+    },
+    externalClient
+  );
+};
+
 export const updateStatus = async (
   id,
   { status, trackingNumber, notes, reason, actorId = null, actorRole = 'admin', reqIp = null, restock = null } = {},
   externalClient = null
 ) => {
-  const isOuterClient = Boolean(externalClient && externalClient.query);
-  const client = isOuterClient ? externalClient : await pool.connect();
-
-  try {
-    if (!isOuterClient) await client.query('BEGIN');
-
+  let previousStatus = null;
+  const updatedOrder = await runInTransaction('Order.updateStatus', async (client) => {
     const isNumeric = /^\d+$/.test(String(id || '').trim());
     const whereClause = isNumeric ? 'WHERE id = $1' : 'WHERE order_number = $1';
     const whereParam = isNumeric ? parseInt(id, 10) : String(id || '').trim();
@@ -426,6 +819,7 @@ export const updateStatus = async (
     );
     if (!existing.length) throw new AppError('Order not found', 404);
     const order = existing[0];
+    previousStatus = order.status;
 
     // 1. Validate status format and presence
     let targetStatus = order.status;
@@ -434,6 +828,12 @@ export const updateStatus = async (
       if (!ORDER_STATUSES.includes(cleanStatus)) {
         throw new AppError(
           `Invalid order status: "${status}". Permitted statuses are: ${ORDER_STATUSES.join(', ')}`,
+          400
+        );
+      }
+      if (cleanStatus === 'refunded' && order.status !== 'refunded') {
+        throw new AppError(
+          'Orders cannot be marked "refunded" directly via status update. Process refunds through /api/payments/:id/refund so payment and inventory states stay synchronized.',
           400
         );
       }
@@ -451,12 +851,19 @@ export const updateStatus = async (
         throw new AppError('Cannot modify a cancelled order. Cancelled orders are terminal and cannot be reopened.', 409);
       }
 
-      if (order.status === 'delivered' && targetStatus !== 'refunded') {
-        throw new AppError(`Cannot change delivered order to "${targetStatus}". Delivered orders can only be refunded upon return.`, 409);
+      if (order.status === 'delivered') {
+        throw new AppError(
+          `Cannot change delivered order to "${targetStatus}". Delivered orders can only be refunded upon return via /api/payments/:id/refund.`,
+          409
+        );
       }
 
       if (order.status === 'refunded') {
         throw new AppError('Cannot modify a refunded order. Refunded orders are terminal and cannot be reopened.', 409);
+      }
+
+      if (actorRole !== 'admin' && targetStatus === 'cancelled' && order.status !== 'pending') {
+        throw new AppError('Only pending orders can be cancelled by customers', 400);
       }
 
       if (!permitted.includes(targetStatus)) {
@@ -467,13 +874,9 @@ export const updateStatus = async (
       }
 
       // 3. Payment verification requirement:
-      // Online orders cannot transition from 'pending' to 'confirmed' without a verified payment in database
       if (order.status === 'pending' && targetStatus === 'confirmed') {
-        const { rows: payRows } = await client.query(
-          "SELECT id, provider, status FROM payments WHERE order_id = $1 AND status = 'paid' LIMIT 1",
-          [order.id]
-        );
-        if (!payRows.length) {
+        const lockedPayments = await lockOrderPaymentsForUpdate(client, order.id);
+        if (!lockedPayments.some((p) => p.status === 'paid')) {
           throw new AppError(
             'Cannot mark order as confirmed without a verified payment record. Online payments must be verified through the payment gateway.',
             409
@@ -481,56 +884,15 @@ export const updateStatus = async (
         }
       }
 
-      // 4. Inventory synchronization on status transitions
+      // 4. Inventory synchronization on status transitions (canonical lock order)
       if (targetStatus === 'cancelled') {
-        if (order.status === 'confirmed') {
-          // Confirmed order was in atelier preparation (not yet dispatched).
-          // Restores physical stock exactly once.
-          const { rows: orderItems } = await client.query(
-            'SELECT variant_id, quantity FROM order_items WHERE order_id = $1',
-            [order.id]
-          );
-          for (const item of orderItems) {
-            if (item.variant_id) {
-              await client.query(
-                'UPDATE product_variants SET stock_quantity = stock_quantity + $1 WHERE id = $2',
-                [item.quantity, item.variant_id]
-              );
-            }
-          }
-          didRestock = true;
-          stockPolicyNote = 'Physical stock restored to atelier inventory';
-        } else if (order.status === 'shipped') {
-          // Shipped order: Garment was handed over to courier (in transit).
-          // Explicit Stock Policy: Physical stock is WITHHELD until item physically returns to atelier and passes quality inspection.
-          // Restocking only occurs if explicitly confirmed by administrator (restock === true).
-          if (restock === true) {
-            const { rows: orderItems } = await client.query(
-              'SELECT variant_id, quantity FROM order_items WHERE order_id = $1',
-              [order.id]
-            );
-            for (const item of orderItems) {
-              if (item.variant_id) {
-                await client.query(
-                  'UPDATE product_variants SET stock_quantity = stock_quantity + $1 WHERE id = $2',
-                  [item.quantity, item.variant_id]
-                );
-              }
-            }
-            didRestock = true;
-            stockPolicyNote = 'Shipped order cancelled & restocked following physical atelier inspection';
-          } else {
-            stockPolicyNote = 'Shipped order cancelled: Item in transit (RTO). Physical stock withheld pending atelier return inspection';
-          }
-        }
-        // Release active reservations if any still exist
-        await Reservation.releaseReservationsForOrder(order.id, 'released', client);
-
-        // If order had an uncollected COD payment in 'created' status, mark as 'failed' (uncollected / cancelled)
-        await client.query(
-          "UPDATE payments SET status = 'failed' WHERE order_id = $1 AND provider = 'cod' AND status = 'created'",
-          [order.id]
-        );
+        const lockedPayments = await lockOrderPaymentsForUpdate(client, order.id);
+        const cancelResult = await applyOrderCancellationInTx(client, order, lockedPayments, {
+          restock,
+          actorRole,
+        });
+        didRestock = cancelResult.didRestock;
+        stockPolicyNote = cancelResult.stockPolicyNote;
       }
     }
 
@@ -577,20 +939,15 @@ export const updateStatus = async (
       );
     }
 
-    if (!isOuterClient) await client.query('COMMIT');
-
-    if (order.status === 'confirmed' && targetStatus === 'shipped') {
-      sendOrderShippedEmail(updated[0].id).catch((err) => {
-        console.error('Order shipped email failed:', err.message);
-      });
-    }
-
     return updated[0];
-  } catch (err) {
-    if (!isOuterClient) await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    if (!isOuterClient) client.release();
+  }, externalClient);
+
+  if (previousStatus === 'confirmed' && updatedOrder?.status === 'shipped') {
+    sendOrderShippedEmail(updatedOrder.id).catch((err) => {
+      console.error('Order shipped email failed:', err.message);
+    });
   }
+
+  return updatedOrder;
 };
 

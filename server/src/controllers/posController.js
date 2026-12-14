@@ -4,6 +4,7 @@ import { pool } from '../config/db.js';
 import * as User from '../models/userModel.js';
 import * as Coupon from '../models/couponModel.js';
 import * as Reservation from '../models/reservationModel.js';
+import { runInTransaction } from '../utils/transaction.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
 
@@ -67,13 +68,20 @@ export const listProducts = asyncHandler(async (req, res) => {
   const productIds = products.map((p) => p.id);
   const { rows: variants } = await pool.query(
     `SELECT pv.id, pv.product_id, pv.sku, pv.size, pv.stock_quantity AS physical_stock,
+       COALESCE((
+         SELECT SUM(ir.quantity)
+         FROM inventory_reservations ir
+         WHERE ir.variant_id = pv.id
+           AND ir.status = 'active'
+           AND ir.expires_at > NOW()
+       ), 0)::INTEGER AS reserved_stock,
        GREATEST(0, pv.stock_quantity - COALESCE((
          SELECT SUM(ir.quantity)
          FROM inventory_reservations ir
          WHERE ir.variant_id = pv.id
            AND ir.status = 'active'
            AND ir.expires_at > NOW()
-       ), 0)) AS available_stock
+       ), 0))::INTEGER AS available_stock
      FROM product_variants pv
      WHERE pv.product_id = ANY($1::int[])
      ORDER BY pv.id ASC`,
@@ -83,12 +91,15 @@ export const listProducts = asyncHandler(async (req, res) => {
   const variantsByProduct = new Map();
   for (const v of variants) {
     const list = variantsByProduct.get(v.product_id) || [];
+    const avail = Number(v.available_stock || 0);
     list.push({
       id: v.id,
       sku: v.sku,
       size: v.size,
       physical_stock: Number(v.physical_stock || 0),
-      stock_quantity: Number(v.available_stock || 0),
+      reserved_stock: Number(v.reserved_stock || 0),
+      available_stock: avail,
+      stock_quantity: avail,
     });
     variantsByProduct.set(v.product_id, list);
   }
@@ -201,7 +212,10 @@ export const createSale = asyncHandler(async (req, res) => {
     }
     mergedMap.set(variantId, (mergedMap.get(variantId) || 0) + qty);
   }
-  const normalizedItems = Array.from(mergedMap.entries()).map(([variantId, quantity]) => ({ variantId, quantity }));
+  // Sort ascending by variantId so multi-variant FOR UPDATE locks never invert across concurrent POS & storefront orders
+  const normalizedItems = Array.from(mergedMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([variantId, quantity]) => ({ variantId, quantity }));
 
   // Duplicate submission guard via clientRequestId
   if (cleanRequestId) {
@@ -225,10 +239,7 @@ export const createSale = asyncHandler(async (req, res) => {
     }
   }
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-
+  const salePayload = await runInTransaction('posController.createSale', async (client) => {
     // 1. Verify registered customer exists & is active
     const { rows: custRows } = await client.query(
       "SELECT id, full_name, email, phone, role, is_active FROM users WHERE id = $1 AND role = 'customer' LIMIT 1",
@@ -462,24 +473,19 @@ export const createSale = asyncHandler(async (req, res) => {
       ]
     );
 
-    await client.query('COMMIT');
+    return {
+      order,
+      payment: { ...payment, display_method: paymentMethod },
+      invoice,
+      customer,
+    };
+  });
 
-    res.status(201).json({
-      success: true,
-      data: {
-        order,
-        payment: { ...payment, display_method: paymentMethod },
-        invoice,
-        customer,
-      },
-      message: `POS sale ${orderNumber} completed successfully`,
-    });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
+  res.status(201).json({
+    success: true,
+    data: salePayload,
+    message: `POS sale ${salePayload.order.order_number} completed successfully`,
+  });
 });
 
 export const listSales = asyncHandler(async (req, res) => {

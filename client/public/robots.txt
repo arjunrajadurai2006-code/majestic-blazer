@@ -12,4 +12,4 @@ Disallow: /register
 Disallow: /access
 Disallow: /account-access
 
-Sitemap: https://majestic-blazer-id.vercel.app/sitemap.xml
+Sitemap: https://www.majesticblazer.in/sitemap.xml

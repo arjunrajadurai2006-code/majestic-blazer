@@ -1,5 +1,6 @@
 import { pool } from '../config/db.js';
 import { AppError } from '../utils/AppError.js';
+import { runInTransaction } from '../utils/transaction.js';
 
 const LIST_COLUMNS = `p.id, p.name, p.slug, p.description, p.color, p.material, p.fit,
   p.sale_price, p.original_price,
@@ -72,7 +73,18 @@ export const list = async ({
 
   if (size) {
     whereParams.push(size);
-    where.push(`EXISTS (SELECT 1 FROM product_variants pv WHERE pv.product_id = p.id AND pv.size = $${whereParams.length} AND pv.stock_quantity > 0)`);
+    where.push(`EXISTS (
+      SELECT 1 FROM product_variants pv
+      WHERE pv.product_id = p.id
+        AND pv.size = $${whereParams.length}
+        AND (pv.stock_quantity - COALESCE((
+          SELECT SUM(ir.quantity)
+          FROM inventory_reservations ir
+          WHERE ir.variant_id = pv.id
+            AND ir.status = 'active'
+            AND ir.expires_at > NOW()
+        ), 0)) > 0
+    )`);
   }
 
   if (minPrice != null && minPrice !== '') {
@@ -134,6 +146,21 @@ export const findBySlug = async (slug) => {
     ),
     pool.query(
       `SELECT pv.id, pv.sku, pv.size,
+         pv.stock_quantity::INTEGER AS physical_stock,
+         COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0)::INTEGER AS reserved_stock,
+         GREATEST(0, pv.stock_quantity - COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0))::INTEGER AS available_stock,
          GREATEST(0, pv.stock_quantity - COALESCE((
            SELECT SUM(ir.quantity)
            FROM inventory_reservations ir
@@ -174,6 +201,21 @@ export const findById = async (id) => {
     ),
     pool.query(
       `SELECT pv.id, pv.sku, pv.size,
+         pv.stock_quantity::INTEGER AS physical_stock,
+         COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0)::INTEGER AS reserved_stock,
+         GREATEST(0, pv.stock_quantity - COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0))::INTEGER AS available_stock,
          GREATEST(0, pv.stock_quantity - COALESCE((
            SELECT SUM(ir.quantity)
            FROM inventory_reservations ir
@@ -206,135 +248,159 @@ function mapProductDbError(err) {
 }
 
 export const create = async (p) => {
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const { rows: catRows } = await client.query('SELECT id FROM categories WHERE id = $1 LIMIT 1', [p.categoryId]);
-    if (!catRows.length) {
-      throw new AppError('Selected category does not exist', 400);
-    }
-
-    const { rows } = await client.query(
-      `INSERT INTO products (
-        category_id, name, slug, description, color, material, fit, care_instructions,
-        is_purchasable, is_featured, sale_price, original_price, is_active
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-      RETURNING id`,
-      [
-        p.categoryId,
-        p.name.trim(),
-        p.slug.trim().toLowerCase(),
-        p.description ?? null,
-        p.color ?? null,
-        p.material ?? null,
-        p.fit ?? 'Tailored Slim Fit',
-        p.careInstructions ?? 'Dry clean only. Store on wooden hanger.',
-        p.isPurchasable ?? true,
-        p.isFeatured ?? false,
-        p.salePrice ?? null,
-        p.originalPrice ?? null,
-        p.isActive ?? true,
-      ]
-    );
-    const productId = rows[0].id;
-
-    if (Array.isArray(p.images) && p.images.length) {
-      for (let i = 0; i < p.images.length; i++) {
-        const img = p.images[i];
-        await client.query(
-          `INSERT INTO product_images (product_id, url, alt_text, is_primary, sort_order)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [productId, img.url, img.altText || p.name, Boolean(img.isPrimary ?? (i === 0)), i]
-        );
+    return await runInTransaction('Product.create', async (client) => {
+      const { rows: catRows } = await client.query('SELECT id FROM categories WHERE id = $1 LIMIT 1', [p.categoryId]);
+      if (!catRows.length) {
+        throw new AppError('Selected category does not exist', 400);
       }
-    }
 
-    if (Array.isArray(p.variants) && p.variants.length) {
-      for (const v of p.variants) {
-        await client.query(
-          `INSERT INTO product_variants (product_id, sku, size, stock_quantity)
-           VALUES ($1, $2, $3, $4)`,
-          [productId, v.sku.trim(), v.size.trim(), Number(v.stockQuantity) || 0]
-        );
+      const { rows } = await client.query(
+        `INSERT INTO products (
+          category_id, name, slug, description, color, material, fit, care_instructions,
+          is_purchasable, is_featured, sale_price, original_price, is_active
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+        RETURNING id`,
+        [
+          p.categoryId,
+          p.name.trim(),
+          p.slug.trim().toLowerCase(),
+          p.description ?? null,
+          p.color ?? null,
+          p.material ?? null,
+          p.fit ?? 'Tailored Slim Fit',
+          p.careInstructions ?? 'Dry clean only. Store on wooden hanger.',
+          p.isPurchasable ?? true,
+          p.isFeatured ?? false,
+          p.salePrice ?? null,
+          p.originalPrice ?? null,
+          p.isActive ?? true,
+        ]
+      );
+      const productId = rows[0].id;
+
+      if (Array.isArray(p.images) && p.images.length) {
+        for (let i = 0; i < p.images.length; i++) {
+          const img = p.images[i];
+          await client.query(
+            `INSERT INTO product_images (product_id, url, alt_text, is_primary, sort_order)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [productId, img.url, img.altText || p.name, Boolean(img.isPrimary ?? (i === 0)), i]
+          );
+        }
       }
-    }
 
-    await client.query('COMMIT');
-    return productId;
+      if (Array.isArray(p.variants) && p.variants.length) {
+        const sortedVariants = [...p.variants].sort((a, b) =>
+          String(a.size || '').trim().localeCompare(String(b.size || '').trim())
+        );
+        for (const v of sortedVariants) {
+          await client.query(
+            `INSERT INTO product_variants (product_id, sku, size, stock_quantity)
+             VALUES ($1, $2, $3, $4)`,
+            [productId, v.sku.trim(), v.size.trim(), Number(v.stockQuantity) || 0]
+          );
+        }
+      }
+
+      return productId;
+    });
   } catch (err) {
-    await client.query('ROLLBACK');
     throw mapProductDbError(err);
-  } finally {
-    client.release();
   }
 };
 
 export const update = async (id, p) => {
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const { rows: catRows } = await client.query('SELECT id FROM categories WHERE id = $1 LIMIT 1', [p.categoryId]);
-    if (!catRows.length) {
-      throw new AppError('Selected category does not exist', 400);
-    }
-
-    const { rows } = await client.query(
-      `UPDATE products SET
-        category_id = $1, name = $2, slug = $3, description = $4, color = $5, material = $6,
-        fit = $7, care_instructions = $8, is_purchasable = $9, is_featured = $10,
-        sale_price = $11, original_price = $12, is_active = $13, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $14
-       RETURNING id`,
-      [
-        p.categoryId,
-        p.name.trim(),
-        p.slug.trim().toLowerCase(),
-        p.description ?? null,
-        p.color ?? null,
-        p.material ?? null,
-        p.fit ?? 'Tailored Slim Fit',
-        p.careInstructions ?? 'Dry clean only. Store on wooden hanger.',
-        p.isPurchasable ?? true,
-        p.isFeatured ?? false,
-        p.salePrice ?? null,
-        p.originalPrice ?? null,
-        p.isActive ?? true,
-        id,
-      ]
-    );
-
-    if (Array.isArray(p.images)) {
-      await client.query('DELETE FROM product_images WHERE product_id = $1', [id]);
-      for (let i = 0; i < p.images.length; i++) {
-        const img = p.images[i];
-        await client.query(
-          `INSERT INTO product_images (product_id, url, alt_text, is_primary, sort_order)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [id, img.url, img.altText || p.name, Boolean(img.isPrimary ?? (i === 0)), i]
-        );
+    return await runInTransaction('Product.update', async (client) => {
+      const { rows: catRows } = await client.query('SELECT id FROM categories WHERE id = $1 LIMIT 1', [p.categoryId]);
+      if (!catRows.length) {
+        throw new AppError('Selected category does not exist', 400);
       }
-    }
 
-    if (Array.isArray(p.variants)) {
-      for (const v of p.variants) {
-        await client.query(
-          `INSERT INTO product_variants (product_id, sku, size, stock_quantity)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (product_id, size) DO UPDATE SET
-             sku = EXCLUDED.sku,
-             stock_quantity = EXCLUDED.stock_quantity`,
-          [id, v.sku.trim(), v.size.trim(), Number(v.stockQuantity) || 0]
-        );
+      // Lock existing variant rows in deterministic ascending id order BEFORE updating product or stock
+      const { rows: existingVariants } = await client.query(
+        'SELECT id, size, sku, stock_quantity FROM product_variants WHERE product_id = $1 ORDER BY id ASC FOR UPDATE',
+        [id]
+      );
+      const variantBySize = new Map(existingVariants.map((ev) => [ev.size, ev]));
+
+      const { rows } = await client.query(
+        `UPDATE products SET
+          category_id = $1, name = $2, slug = $3, description = $4, color = $5, material = $6,
+          fit = $7, care_instructions = $8, is_purchasable = $9, is_featured = $10,
+          sale_price = $11, original_price = $12, is_active = $13, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $14
+         RETURNING id`,
+        [
+          p.categoryId,
+          p.name.trim(),
+          p.slug.trim().toLowerCase(),
+          p.description ?? null,
+          p.color ?? null,
+          p.material ?? null,
+          p.fit ?? 'Tailored Slim Fit',
+          p.careInstructions ?? 'Dry clean only. Store on wooden hanger.',
+          p.isPurchasable ?? true,
+          p.isFeatured ?? false,
+          p.salePrice ?? null,
+          p.originalPrice ?? null,
+          p.isActive ?? true,
+          id,
+        ]
+      );
+
+      if (Array.isArray(p.images)) {
+        await client.query('DELETE FROM product_images WHERE product_id = $1', [id]);
+        for (let i = 0; i < p.images.length; i++) {
+          const img = p.images[i];
+          await client.query(
+            `INSERT INTO product_images (product_id, url, alt_text, is_primary, sort_order)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [id, img.url, img.altText || p.name, Boolean(img.isPrimary ?? (i === 0)), i]
+          );
+        }
       }
-    }
 
-    await client.query('COMMIT');
-    return rows[0] ? rows[0].id : null;
+      if (Array.isArray(p.variants)) {
+        const sortedVariants = [...p.variants].sort((a, b) =>
+          String(a.size || '').trim().localeCompare(String(b.size || '').trim())
+        );
+        for (const v of sortedVariants) {
+          const cleanSize = v.size.trim();
+          const newStock = Math.max(0, Number(v.stockQuantity) || 0);
+          const existingVar = variantBySize.get(cleanSize);
+          if (existingVar) {
+            const { rows: resRows } = await client.query(
+              `SELECT COALESCE(SUM(quantity), 0)::INTEGER AS active_reserved
+               FROM inventory_reservations
+               WHERE variant_id = $1 AND status = 'active' AND expires_at > NOW()`,
+              [existingVar.id]
+            );
+            const activeReserved = Number(resRows[0]?.active_reserved || 0);
+            if (newStock < activeReserved) {
+              throw new AppError(
+                `Cannot reduce stock for size "${cleanSize}" to ${newStock} while ${activeReserved} unit(s) are actively reserved in checkout.`,
+                409
+              );
+            }
+          }
+
+          await client.query(
+            `INSERT INTO product_variants (product_id, sku, size, stock_quantity)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (product_id, size) DO UPDATE SET
+               sku = EXCLUDED.sku,
+               stock_quantity = EXCLUDED.stock_quantity`,
+            [id, v.sku.trim(), cleanSize, newStock]
+          );
+        }
+      }
+
+      return rows[0] ? rows[0].id : null;
+    });
   } catch (err) {
-    await client.query('ROLLBACK');
     throw mapProductDbError(err);
-  } finally {
-    client.release();
   }
 };
 
@@ -352,23 +418,63 @@ export const updateStatus = async (id, isActive) => {
 /**
  * Permanently deletes a product while preserving all historical order items,
  * invoices, and payment records via immutable order-item snapshots and NULL links.
+ * Locks all associated variants in deterministic ascending id order first, then
+ * rejects deletion with HTTP 409 if any active or unresolved order reservations exist.
  */
-export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+export const remove = async (id, { actorId = null, reqIp = null } = {}) =>
+  runInTransaction('Product.remove', async (client) => {
+    // 1. Lock associated product_variants FIRST in ascending id order to serialize against checkout/confirm
+    await client.query(
+      'SELECT id, sku, size, stock_quantity FROM product_variants WHERE product_id = $1 ORDER BY id ASC FOR UPDATE',
+      [id]
+    );
 
+    // 2. Lock product row
     const { rows: existing } = await client.query(
       'SELECT id, name, slug, category_id, color, material FROM products WHERE id = $1 FOR UPDATE',
       [id]
     );
     if (!existing.length) {
-      await client.query('ROLLBACK');
       return null;
     }
     const product = existing[0];
 
-    // Preserve immutable historical snapshot fields on any referencing order_items before deletion
+    // 3. Block deletion if active or unresolved order reservations reference this product or any variant
+    const { rows: blockingReservations } = await client.query(
+      `SELECT ir.id, ir.order_id, ir.variant_id, ir.quantity, ir.status, ir.expires_at,
+              o.order_number, o.status AS order_status
+       FROM inventory_reservations ir
+       LEFT JOIN orders o ON o.id = ir.order_id
+       WHERE (
+         ir.product_id = $1
+         OR EXISTS (
+           SELECT 1 FROM product_variants pv2
+           WHERE pv2.id = ir.variant_id AND pv2.product_id = $1
+         )
+       )
+         AND ir.status = 'active'
+         AND (
+           ir.expires_at > NOW()
+           OR o.id IS NULL
+           OR o.status NOT IN ('cancelled', 'delivered', 'refunded')
+         )
+       ORDER BY ir.variant_id ASC, ir.id ASC
+       FOR UPDATE OF ir`,
+      [product.id]
+    );
+
+    if (blockingReservations.length > 0) {
+      const heldUnits = blockingReservations.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+      const pendingOrderNums = Array.from(
+        new Set(blockingReservations.map((r) => r.order_number || `#${r.order_id}`).filter(Boolean))
+      );
+      throw new AppError(
+        `Cannot delete product "${product.name}" while ${heldUnits} unit(s) are held in active reservations for unresolved orders (${pendingOrderNums.join(', ')}). Resolve or cancel pending orders first.`,
+        409
+      );
+    }
+
+    // 4. Preserve immutable historical snapshot fields on any referencing order_items before deletion
     await client.query(
       `UPDATE order_items oi
        SET
@@ -413,7 +519,6 @@ export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
       [product.id]
     );
     if (!deletedRows.length) {
-      await client.query('ROLLBACK');
       return null;
     }
 
@@ -435,7 +540,6 @@ export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
       ]
     );
 
-    await client.query('COMMIT');
     return {
       removed: true,
       deleted: true,
@@ -445,13 +549,7 @@ export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
       slug: deletedRows[0].slug,
       categoryId: deletedRows[0].category_id,
     };
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-};
+  });
 
 export const getRelated = async (productId, categoryId, limit = 4) => {
   const { rows } = await pool.query(

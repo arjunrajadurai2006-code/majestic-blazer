@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import * as ctrl from '../controllers/orderController.js';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { validateOrderId, validateOrderStatusPayload } from '../validators/orderValidators.js';
+import { validateOrderId, validateOrderStatusPayload, validateCreateOrderPayload } from '../validators/orderValidators.js';
 
 const router = Router();
-router.post('/', authenticate, ctrl.create);
+router.post('/', authenticate, validateCreateOrderPayload, ctrl.create);
 router.get('/mine', authenticate, ctrl.listMine);
 router.get('/all', authenticate, authorize('admin'), ctrl.list);
 router.get('/:id', authenticate, validateOrderId, ctrl.getById);

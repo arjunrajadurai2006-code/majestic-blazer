@@ -93,8 +93,11 @@ export const verifyRazorpayPayment = asyncHandler(async (req, res) => {
 
   // 2. Handle Cash on Delivery (COD) explicitly
   if (requestedProvider === 'cod') {
+    if (!orderId) {
+      throw new AppError('Order ID is required for Cash on Delivery payment verification', 400);
+    }
     const payment = await Payment.recordPayment({
-      orderId: orderId ? Number(orderId) : null,
+      orderId: Number(orderId),
       userId,
       provider: 'cod',
       providerOrderId: razorpayOrderId || `cod_ord_${Date.now()}`,
@@ -151,7 +154,7 @@ export const verifyRazorpayPayment = asyncHandler(async (req, res) => {
   });
 
   const confirmedOrderId = payment?.order_id || (orderId ? Number(orderId) : null);
-  if (confirmedOrderId && payment?.status === 'paid') {
+  if (confirmedOrderId && payment?.status === 'paid' && payment?.refund_status !== 'pending') {
     sendOrderConfirmationEmail(confirmedOrderId).catch((err) => {
       console.error('Order confirmation email failed:', err.message);
     });
@@ -160,7 +163,10 @@ export const verifyRazorpayPayment = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: payment,
-    message: 'Payment verified and transaction confirmed successfully',
+    message:
+      payment?.refund_status === 'pending'
+        ? 'Payment captured on an already cancelled order and flagged for refund'
+        : 'Payment verified and transaction confirmed successfully',
   });
 });
 
@@ -171,33 +177,47 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
   if (!env.razorpay.enabled) {
     throw new AppError('Online payment webhooks are disabled.', 503);
   }
-  const signature = req.headers['x-razorpay-signature'];
+
+  const rawSignature = req.headers['x-razorpay-signature'];
+  const signature = typeof rawSignature === 'string' ? rawSignature.trim() : '';
   const rawBody = req.body;
 
-  if (env.isProd && !env.razorpay.webhookSecret) {
-    throw new AppError('Razorpay webhook secret is not configured in production environment', 500);
+  // Reject missing or empty signatures with 400 before checking server secret configuration
+  if (!signature) {
+    throw new AppError('Missing x-razorpay-signature header on webhook request', 400);
   }
 
-  if (env.razorpay.webhookSecret) {
-    if (!signature) {
-      throw new AppError('Missing x-razorpay-signature header on webhook request', 400);
-    }
-    const isValid = Payment.verifyWebhookSignature(rawBody, signature, env.razorpay.webhookSecret);
-    if (!isValid) {
-      throw new AppError('Invalid webhook signature', 400);
-    }
+  const webhookSecret = env.razorpay.webhookSecret;
+  if (!webhookSecret) {
+    console.error('[Razorpay Webhook] Configuration error: RAZORPAY_WEBHOOK_SECRET is not configured.');
+    throw new AppError('Payment webhook verification is not configured on the server.', 500);
   }
 
-  let eventData = {};
+  const isValid = Payment.verifyWebhookSignature(rawBody, signature, webhookSecret);
+  if (!isValid) {
+    throw new AppError('Invalid webhook signature', 400);
+  }
+
+  let eventData = null;
   try {
     if (Buffer.isBuffer(rawBody)) {
       eventData = JSON.parse(rawBody.toString('utf8'));
     } else if (typeof rawBody === 'string') {
       eventData = JSON.parse(rawBody);
-    } else if (typeof rawBody === 'object' && rawBody !== null) {
+    } else if (typeof rawBody === 'object' && rawBody !== null && !Array.isArray(rawBody)) {
       eventData = rawBody;
     }
   } catch {
+    throw new AppError('Invalid webhook payload format', 400);
+  }
+
+  if (
+    !eventData ||
+    typeof eventData !== 'object' ||
+    Array.isArray(eventData) ||
+    typeof eventData.event !== 'string' ||
+    !eventData.event.trim()
+  ) {
     throw new AppError('Invalid webhook payload format', 400);
   }
 
@@ -211,10 +231,9 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
     (payload?.refund?.entity?.id ? `${event}_${payload.refund.entity.id}` : null) ||
     (payload?.payment?.entity?.id ? `${event}_${payload.payment.entity.id}` : null);
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  let emailOrderId = null;
 
+  const responsePayload = await Payment.runInTransaction('Razorpay Webhook', async (client, tx) => {
     if (eventId) {
       // 1. Transaction-scoped PostgreSQL advisory lock using hashtext
       const lockKey = `webhook_${eventId}`;
@@ -225,13 +244,13 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
 
       if (!lockResult[0]?.acquired) {
         // Another concurrent request is actively processing this exact webhook event right now
-        await client.query('ROLLBACK');
-        return res.json({
+        await tx.rollback();
+        return {
           status: 'ok',
           duplicate: true,
           eventReceived: event,
           message: 'Simultaneous duplicate webhook delivery detected and deduplicated',
-        });
+        };
       }
 
       // 2. Atomic check in audit_logs inside the locked transaction
@@ -240,13 +259,13 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
         [String(eventId)]
       );
       if (processedEvents.length) {
-        await client.query('ROLLBACK');
-        return res.json({
+        await tx.rollback();
+        return {
           status: 'ok',
           duplicate: true,
           eventReceived: event,
           message: 'Webhook event already processed (idempotent)',
-        });
+        };
       }
     }
 
@@ -274,8 +293,7 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
           req.ip || null,
         ]
       );
-      await client.query('COMMIT');
-      return res.json({ status: 'ok', ignored: true, eventReceived: event });
+      return { status: 'ok', ignored: true, eventReceived: event };
     }
 
     if (event === 'payment.captured' && payload?.payment?.entity) {
@@ -284,63 +302,78 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
       const orderId = p.order_id;
       const amount = Number(p.amount) / 100;
 
-      const payment = await Payment.recordPayment({
-        providerOrderId: orderId,
-        providerPaymentId: paymentId,
-        amount,
-        currency: p.currency || 'INR',
-        status: 'paid',
-        actorRole: 'webhook',
-        reqIp: req.ip,
-      });
-      if (payment?.order_id && payment?.status === 'paid') {
-        sendOrderConfirmationEmail(payment.order_id).catch((err) => {
-          console.error('Webhook order confirmation email failed:', err.message);
-        });
+      const payment = await Payment.recordPayment(
+        {
+          providerOrderId: orderId,
+          providerPaymentId: paymentId,
+          amount,
+          currency: p.currency || 'INR',
+          status: 'paid',
+          actorRole: 'webhook',
+          reqIp: req.ip,
+        },
+        client
+      );
+      if (payment?.order_id && payment?.status === 'paid' && payment?.refund_status !== 'pending') {
+        emailOrderId = payment.order_id;
       }
     } else if (event === 'payment.failed' && payload?.payment?.entity) {
       const p = payload.payment.entity;
-      await Payment.recordPayment({
-        providerOrderId: p.order_id,
-        providerPaymentId: p.id,
-        status: 'failed',
-        actorRole: 'webhook',
-        reqIp: req.ip,
-      });
+      await Payment.recordPayment(
+        {
+          providerOrderId: p.order_id,
+          providerPaymentId: p.id,
+          status: 'failed',
+          actorRole: 'webhook',
+          reqIp: req.ip,
+        },
+        client
+      );
     } else if (event === 'order.paid' && payload?.order?.entity) {
       const o = payload.order.entity;
-      const payment = await Payment.recordPayment({
-        providerOrderId: o.id,
-        currency: o.currency || 'INR',
-        status: 'paid',
-        actorRole: 'webhook',
-        reqIp: req.ip,
-      });
-      if (payment?.order_id && payment?.status === 'paid') {
-        sendOrderConfirmationEmail(payment.order_id).catch((err) => {
-          console.error('Webhook order confirmation email failed:', err.message);
-        });
+      const payment = await Payment.recordPayment(
+        {
+          providerOrderId: o.id,
+          currency: o.currency || 'INR',
+          status: 'paid',
+          actorRole: 'webhook',
+          reqIp: req.ip,
+        },
+        client
+      );
+      if (payment?.order_id && payment?.status === 'paid' && payment?.refund_status !== 'pending') {
+        emailOrderId = payment.order_id;
       }
     } else if ((event === 'refund.processed' || event === 'payment.refunded') && payload?.refund?.entity) {
       const r = payload.refund.entity;
       const paymentId = r.payment_id;
       const refundAmount = Number(r.amount) / 100;
 
-      await Payment.recordRefund(paymentId, {
-        refundAmount,
-        refundStatus: 'processed',
-        isGatewayConfirmed: true,
-        actorRole: 'webhook',
-        reqIp: req.ip,
-      });
+      await Payment.recordRefund(
+        paymentId,
+        {
+          refundAmount,
+          refundStatus: 'processed',
+          isGatewayConfirmed: true,
+          actorRole: 'webhook',
+          reqIp: req.ip,
+        },
+        client
+      );
     } else if (event === 'refund.failed' && payload?.refund?.entity) {
       const r = payload.refund.entity;
       const paymentId = r.payment_id;
-      await Payment.recordRefund(paymentId, {
-        refundStatus: 'failed',
-        actorRole: 'webhook',
-        reqIp: req.ip,
-      });
+      await Payment.recordRefund(
+        paymentId,
+        {
+          ...(r.amount !== undefined && r.amount !== null ? { refundAmount: Number(r.amount) / 100 } : {}),
+          refundStatus: 'failed',
+          isGatewayConfirmed: true,
+          actorRole: 'webhook',
+          reqIp: req.ip,
+        },
+        client
+      );
     }
 
     // Atomically mark webhook event as processed for subsequent deduplication
@@ -360,14 +393,16 @@ export const razorpayWebhook = asyncHandler(async (req, res) => {
       );
     }
 
-    await client.query('COMMIT');
-    res.json({ status: 'ok', eventReceived: event });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
+    return { status: 'ok', eventReceived: event };
+  });
+
+  if (emailOrderId) {
+    sendOrderConfirmationEmail(emailOrderId).catch((err) => {
+      console.error('Webhook order confirmation email failed:', err.message);
+    });
   }
+
+  res.json(responsePayload);
 });
 
 export const list = asyncHandler(async (req, res) => {
@@ -387,12 +422,23 @@ export const list = asyncHandler(async (req, res) => {
 });
 
 export const refund = asyncHandler(async (req, res) => {
-  const payment = await Payment.recordRefund(req.params.id, {
-    ...req.body,
+  if (req.user?.role !== 'admin') {
+    throw new AppError('Only administrators can initiate payment refunds', 403);
+  }
+  const { refundAmount, reason, orderId, restock } = req.body || {};
+  // Strip client-supplied gateway confirmation / terminal refund status from admin HTTP requests
+  const result = await Payment.recordRefund(req.params.id, {
+    refundAmount,
+    orderId: orderId ?? null,
+    reason,
+    restock: typeof restock === 'boolean' ? restock : null,
+    refundStatus: 'pending',
+    isGatewayConfirmed: false,
     actorId: req.user?.id,
     actorRole: req.user?.role || 'admin',
     reqIp: req.ip,
   });
+  const payment = result?.payment ?? result;
   if (!payment) throw new AppError('Payment not found', 404);
   res.json({ success: true, data: payment });
 });

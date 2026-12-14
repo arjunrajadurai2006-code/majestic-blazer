@@ -1,6 +1,7 @@
 import { pool } from '../config/db.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AppError } from '../utils/AppError.js';
+import { runInTransaction } from '../utils/transaction.js';
 
 export const list = asyncHandler(async (req, res) => {
   const { search, lowStockOnly } = req.query;
@@ -8,7 +9,13 @@ export const list = asyncHandler(async (req, res) => {
   const params = [];
 
   if (lowStockOnly === 'true') {
-    where.push('(pv.stock_quantity <= 2)');
+    where.push(`GREATEST(0, pv.stock_quantity - COALESCE((
+      SELECT SUM(ir.quantity)
+      FROM inventory_reservations ir
+      WHERE ir.variant_id = pv.id
+        AND ir.status = 'active'
+        AND ir.expires_at > NOW()
+    ), 0)) <= 2`);
   }
 
   if (search) {
@@ -21,6 +28,7 @@ export const list = asyncHandler(async (req, res) => {
   const { rows } = await pool.query(
     `SELECT pv.*, p.name AS product_name, p.slug AS product_slug, p.is_purchasable,
        c.name AS category_name,
+       pv.stock_quantity::INTEGER AS physical_stock,
        COALESCE((
          SELECT SUM(ir.quantity)
          FROM inventory_reservations ir
@@ -28,6 +36,13 @@ export const list = asyncHandler(async (req, res) => {
            AND ir.status = 'active'
            AND ir.expires_at > NOW()
        ), 0)::INTEGER AS reserved_quantity,
+       COALESCE((
+         SELECT SUM(ir.quantity)
+         FROM inventory_reservations ir
+         WHERE ir.variant_id = pv.id
+           AND ir.status = 'active'
+           AND ir.expires_at > NOW()
+       ), 0)::INTEGER AS reserved_stock,
        GREATEST(0, pv.stock_quantity - COALESCE((
          SELECT SUM(ir.quantity)
          FROM inventory_reservations ir
@@ -35,6 +50,13 @@ export const list = asyncHandler(async (req, res) => {
            AND ir.status = 'active'
            AND ir.expires_at > NOW()
        ), 0))::INTEGER AS available_quantity,
+       GREATEST(0, pv.stock_quantity - COALESCE((
+         SELECT SUM(ir.quantity)
+         FROM inventory_reservations ir
+         WHERE ir.variant_id = pv.id
+           AND ir.status = 'active'
+           AND ir.expires_at > NOW()
+       ), 0))::INTEGER AS available_stock,
        (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC LIMIT 1) AS image_url
      FROM product_variants pv
      JOIN products p ON p.id = pv.product_id
@@ -55,10 +77,7 @@ export const adjustStock = asyncHandler(async (req, res) => {
 
   const { stockQuantity, reason } = req.body;
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-
+  const result = await runInTransaction('inventoryController.adjustStock', async (client) => {
     // 1. Lock the variant row with FOR UPDATE to serialize concurrent reservation and adjustment operations
     const { rows: vRows } = await client.query(
       `SELECT pv.*, p.name AS product_name, p.is_purchasable
@@ -69,7 +88,6 @@ export const adjustStock = asyncHandler(async (req, res) => {
     );
 
     if (!vRows.length) {
-      await client.query('ROLLBACK');
       throw new AppError('Variant not found', 404);
     }
 
@@ -93,13 +111,11 @@ export const adjustStock = asyncHandler(async (req, res) => {
     if (stockQuantity !== undefined && stockQuantity !== null) {
       const parsedStock = parseInt(stockQuantity, 10);
       if (isNaN(parsedStock) || parsedStock < 0) {
-        await client.query('ROLLBACK');
         throw new AppError('stockQuantity must be a non-negative integer (0 or greater).', 400);
       }
 
       // STRICT SAFEGUARD: Reject if physical stock is reduced below currently active customer reservations
       if (parsedStock < activeReservedQuantity) {
-        await client.query('ROLLBACK');
         throw new AppError(
           `Cannot reduce physical stock to ${parsedStock}. There are currently ${activeReservedQuantity} unit(s) actively reserved in customer checkout sessions. Minimum allowable physical stock is ${activeReservedQuantity}.`,
           409
@@ -148,20 +164,18 @@ export const adjustStock = asyncHandler(async (req, res) => {
       ]
     );
 
-    await client.query('COMMIT');
+    return {
+      ...updatedVariant,
+      physical_stock: targetPhysicalStock,
+      reserved_quantity: activeReservedQuantity,
+      reserved_stock: activeReservedQuantity,
+      available_quantity: newAvailableStock,
+      available_stock: newAvailableStock,
+    };
+  });
 
-    res.json({
-      success: true,
-      data: {
-        ...updatedVariant,
-        reserved_quantity: activeReservedQuantity,
-        available_quantity: newAvailableStock,
-      },
-    });
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
+  res.json({
+    success: true,
+    data: result,
+  });
 });

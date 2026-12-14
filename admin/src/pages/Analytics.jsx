@@ -239,8 +239,8 @@ export default function Analytics() {
                     <td style={{ padding: '10px 10px', color: '#111111', fontWeight: 600 }}>{it.product_name}</td>
                     <td style={{ padding: '10px 10px', color: '#111111', fontWeight: 600 }}>{it.sku}</td>
                     <td style={{ padding: '10px 10px', color: '#555555' }}>{it.size}</td>
-                    <td style={{ padding: '10px 10px', textAlign: 'center', color: it.stock_quantity <= 1 ? '#d63031' : '#111111' }}>
-                      {it.stock_quantity}
+                    <td style={{ padding: '10px 10px', textAlign: 'center', color: (it.available_stock ?? it.stock_quantity) <= 1 ? '#d63031' : '#111111' }}>
+                      {it.available_stock ?? it.stock_quantity}
                     </td>
                     <td style={{ padding: '10px 10px' }}>
                       <span className={`${styles.badge} ${styles.badgeWarning}`}>Reorder Required</span>

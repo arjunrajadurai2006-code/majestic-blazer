@@ -1,14 +1,34 @@
 import { pool } from '../config/db.js';
 import { AppError } from '../utils/AppError.js';
 
-export const validate = async (code, cartTotal) => {
-  const { rows } = await pool.query(
-    'SELECT * FROM coupons WHERE UPPER(code) = $1 AND is_active = true LIMIT 1',
-    [code.trim().toUpperCase()]
-  );
-  const coupon = rows[0];
-  if (!coupon) throw new AppError('Invalid coupon code', 404);
+export const calculateCouponDiscountPaise = (coupon, subtotalPaise) => {
+  const minOrderPaise = Math.round(Number(coupon.min_order_value || 0) * 100);
+  if (subtotalPaise < minOrderPaise) {
+    throw new AppError(`Minimum order value of ₹${coupon.min_order_value} required for this coupon`, 400);
+  }
 
+  let discountPaise = 0;
+  if (coupon.discount_type === 'percentage') {
+    const pct = Number(coupon.discount_value || 0);
+    discountPaise = Math.round((subtotalPaise * pct) / 100);
+    if (coupon.max_discount !== null && coupon.max_discount !== undefined) {
+      const maxDiscountPaise = Math.round(Number(coupon.max_discount) * 100);
+      if (discountPaise > maxDiscountPaise) {
+        discountPaise = maxDiscountPaise;
+      }
+    }
+  } else {
+    discountPaise = Math.round(Number(coupon.discount_value || 0) * 100);
+  }
+
+  discountPaise = Math.max(0, Math.min(discountPaise, subtotalPaise));
+  return {
+    discountPaise,
+    discountAmount: discountPaise / 100,
+  };
+};
+
+const assertCouponTimeAndUsage = (coupon) => {
   const now = new Date();
   if (coupon.valid_from && new Date(coupon.valid_from) > now) {
     throw new AppError('This coupon is not yet active', 400);
@@ -16,29 +36,83 @@ export const validate = async (code, cartTotal) => {
   if (coupon.valid_to && new Date(coupon.valid_to) < now) {
     throw new AppError('This coupon has expired', 400);
   }
-  if (coupon.usage_limit && coupon.times_used >= coupon.usage_limit) {
+  if (coupon.usage_limit !== null && coupon.usage_limit !== undefined && Number(coupon.times_used) >= Number(coupon.usage_limit)) {
     throw new AppError('This coupon usage limit has been reached', 400);
   }
-  if (Number(cartTotal) < Number(coupon.min_order_value)) {
-    throw new AppError(`Minimum order value of ₹${coupon.min_order_value} required for this coupon`, 400);
+};
+
+export const validate = async (code, cartTotal) => {
+  if (!code || typeof code !== 'string' || !code.trim()) {
+    throw new AppError('Coupon code is required', 400);
+  }
+  const numericCartTotal = Number(cartTotal);
+  if (!Number.isFinite(numericCartTotal) || numericCartTotal < 0) {
+    throw new AppError('Cart total must be a valid non-negative amount', 400);
   }
 
-  let discount = 0;
-  if (coupon.discount_type === 'percentage') {
-    discount = (Number(cartTotal) * Number(coupon.discount_value)) / 100;
-    if (coupon.max_discount && discount > Number(coupon.max_discount)) {
-      discount = Number(coupon.max_discount);
-    }
-  } else {
-    discount = Number(coupon.discount_value);
-  }
-  discount = Math.min(discount, Number(cartTotal));
+  const { rows } = await pool.query(
+    'SELECT * FROM coupons WHERE UPPER(code) = $1 AND is_active = true LIMIT 1',
+    [code.trim().toUpperCase()]
+  );
+  const coupon = rows[0];
+  if (!coupon) throw new AppError('Invalid coupon code', 404);
+
+  assertCouponTimeAndUsage(coupon);
+  const subtotalPaise = Math.round(numericCartTotal * 100);
+  const { discountAmount } = calculateCouponDiscountPaise(coupon, subtotalPaise);
 
   return {
     code: coupon.code,
     discountType: coupon.discount_type,
     discountValue: Number(coupon.discount_value),
-    discountAmount: Math.round(discount * 100) / 100,
+    maxDiscount: coupon.max_discount !== null && coupon.max_discount !== undefined ? Number(coupon.max_discount) : null,
+    discountAmount,
+  };
+};
+
+/**
+ * Locks coupon row inside an active order transaction, verifies eligibility, calculates discount,
+ * and increments usage atomically so concurrent checkouts cannot exceed usage_limit.
+ */
+export const redeemForOrderTransaction = async (client, code, subtotalPaise) => {
+  const cleanCode = String(code || '').trim().toUpperCase();
+  if (!cleanCode) {
+    throw new AppError('Invalid coupon code', 400);
+  }
+
+  const { rows } = await client.query(
+    'SELECT * FROM coupons WHERE UPPER(code) = $1 FOR UPDATE',
+    [cleanCode]
+  );
+  const coupon = rows[0];
+  if (!coupon) {
+    throw new AppError('Invalid coupon code', 400);
+  }
+  if (!coupon.is_active) {
+    throw new AppError('This coupon is no longer active', 400);
+  }
+
+  assertCouponTimeAndUsage(coupon);
+  const { discountPaise, discountAmount } = calculateCouponDiscountPaise(coupon, subtotalPaise);
+
+  const { rows: updatedRows, rowCount } = await client.query(
+    `UPDATE coupons
+     SET times_used = times_used + 1
+     WHERE id = $1
+       AND is_active = true
+       AND (usage_limit IS NULL OR times_used < usage_limit)
+     RETURNING *`,
+    [coupon.id]
+  );
+  if (!rowCount || !updatedRows.length) {
+    throw new AppError('This coupon usage limit has been reached', 400);
+  }
+
+  return {
+    coupon: updatedRows[0],
+    code: coupon.code,
+    discountPaise,
+    discountAmount,
   };
 };
 

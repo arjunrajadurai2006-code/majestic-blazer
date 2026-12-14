@@ -27,13 +27,36 @@ export const getOverview = async () => {
     pool.query("SELECT COUNT(*) AS total_customers FROM users WHERE role = 'customer'"),
     // Products
     pool.query('SELECT COUNT(*) AS total_products FROM products WHERE is_active = true'),
-    // Combined Inventory & Low-Stock Counts (single table scan)
+    // Combined Inventory & Reservation-Aware Low-Stock Counts
     pool.query(`
+      WITH variant_stock AS (
+        SELECT
+          pv.id,
+          pv.product_id,
+          pv.stock_quantity AS physical_stock,
+          COALESCE((
+            SELECT SUM(ir.quantity)
+            FROM inventory_reservations ir
+            WHERE ir.variant_id = pv.id
+              AND ir.status = 'active'
+              AND ir.expires_at > NOW()
+          ), 0) AS reserved_stock,
+          GREATEST(0, pv.stock_quantity - COALESCE((
+            SELECT SUM(ir.quantity)
+            FROM inventory_reservations ir
+            WHERE ir.variant_id = pv.id
+              AND ir.status = 'active'
+              AND ir.expires_at > NOW()
+          ), 0)) AS available_stock
+        FROM product_variants pv
+      )
       SELECT
-        COALESCE(SUM(stock_quantity), 0) AS total_stock,
-        COUNT(DISTINCT product_id) FILTER (WHERE stock_quantity <= 2) AS low_stock_products,
-        COUNT(*) FILTER (WHERE stock_quantity <= 2) AS low_stock_variants
-      FROM product_variants
+        COALESCE(SUM(physical_stock), 0) AS total_stock,
+        COALESCE(SUM(reserved_stock), 0) AS total_reserved_stock,
+        COALESCE(SUM(available_stock), 0) AS total_available_stock,
+        COUNT(DISTINCT product_id) FILTER (WHERE available_stock <= 2) AS low_stock_products,
+        COUNT(*) FILTER (WHERE available_stock <= 2) AS low_stock_variants
+      FROM variant_stock
     `),
     // Payments
     pool.query(`
@@ -72,6 +95,8 @@ export const getOverview = async () => {
   const totalCustomers = Number(customerCountRes.rows[0]?.total_customers || 0);
   const totalProducts = Number(productCountRes.rows[0]?.total_products || 0);
   const totalStock = Number(inventoryRes.rows[0]?.total_stock || 0);
+  const totalReservedStock = Number(inventoryRes.rows[0]?.total_reserved_stock || 0);
+  const totalAvailableStock = Number(inventoryRes.rows[0]?.total_available_stock || 0);
 
   const pendingOrders = Number(orderStatsRes.rows[0]?.pending_orders || 0);
   const confirmedOrders = Number(orderStatsRes.rows[0]?.confirmed_orders || 0);
@@ -107,6 +132,8 @@ export const getOverview = async () => {
 
     totalStock,
     total_stock: totalStock,
+    reserved_stock: totalReservedStock,
+    available_stock: totalAvailableStock,
     totalRentalStock: 0,
     total_rental_stock: 0,
     total_stock_units: totalStock,
@@ -144,6 +171,7 @@ export const getOverview = async () => {
 
     lowStockCount,
     low_stock_count: lowStockCount,
+    low_stock_products: lowStockCount,
     lowStockVariants,
     low_stock_variants: lowStockVariants,
 
@@ -214,11 +242,32 @@ export const getCategoryBreakdown = async () => {
 
 export const getInventoryHealth = async () => {
   const { rows: lowStock } = await pool.query(
-    `SELECT p.name AS product_name, pv.sku, pv.size, pv.stock_quantity
-     FROM product_variants pv
-     JOIN products p ON p.id = pv.product_id
-     WHERE pv.stock_quantity <= 2
-     ORDER BY pv.stock_quantity ASC
+    `SELECT * FROM (
+       SELECT
+         p.name AS product_name,
+         pv.sku,
+         pv.size,
+         pv.stock_quantity::INTEGER AS stock_quantity,
+         pv.stock_quantity::INTEGER AS physical_stock,
+         COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0)::INTEGER AS reserved_stock,
+         GREATEST(0, pv.stock_quantity - COALESCE((
+           SELECT SUM(ir.quantity)
+           FROM inventory_reservations ir
+           WHERE ir.variant_id = pv.id
+             AND ir.status = 'active'
+             AND ir.expires_at > NOW()
+         ), 0))::INTEGER AS available_stock
+       FROM product_variants pv
+       JOIN products p ON p.id = pv.product_id
+     ) health
+     WHERE health.available_stock <= 2
+     ORDER BY health.available_stock ASC, health.physical_stock ASC
      LIMIT 15`
   );
   return lowStock;

@@ -3,6 +3,7 @@ import { pool } from '../config/db.js';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
 import * as Reservation from './reservationModel.js';
+import { applyConfirmedOrderRefundTransition } from './orderModel.js';
 
 /**
  * Creates a Razorpay payment order.
@@ -35,7 +36,10 @@ export const createRazorpayOrder = async ({
       }
     }
 
-    if (targetOrder.status === 'confirmed' || targetOrder.status === 'paid') {
+    if (targetOrder.status === 'cancelled' || targetOrder.status === 'refunded') {
+      throw new AppError(`Cannot initiate payment for a ${targetOrder.status} order`, 400);
+    }
+    if (targetOrder.status !== 'pending') {
       throw new AppError('This order has already been paid and confirmed', 400);
     }
 
@@ -236,15 +240,82 @@ export const verifyRazorpaySignature = ({ orderId, paymentId, signature }) => {
 };
 
 /**
+ * Sanitizes PostgreSQL/driver error messages before logging so URLs, passwords,
+ * or tokens cannot leak into application logs.
+ */
+function formatSafeRollbackDetail(err) {
+  const code = err?.code ? ` code=${err.code}` : '';
+  const raw = String(err?.message || err || 'ROLLBACK_ERROR');
+  const sanitized = raw
+    .replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, '[REDACTED_DSN]')
+    .replace(/(password|pwd|secret|token)=[^\s&;'"]+/gi, '$1=[REDACTED]');
+  return `${code ? `${code.trim()} ` : ''}${sanitized}`;
+}
+
+/**
+ * Executes work inside a PostgreSQL BEGIN/COMMIT transaction, preserving the
+ * original operation error on failure, logging any rollback failure without
+ * exposing credentials, and evicting tainted clients from the pool on release.
+ */
+export const runInTransaction = async (label, work, externalClient = null) => {
+  if (externalClient && typeof externalClient.query === 'function') {
+    return await work(externalClient, { isNestedExternalClient: true });
+  }
+  const client = await pool.connect();
+  let inTransaction = false;
+  let releaseError;
+
+  const rollbackOnce = async () => {
+    if (!inTransaction) return;
+    inTransaction = false;
+    try {
+      await client.query('ROLLBACK');
+    } catch (rollbackErr) {
+      console.error(`[${label}] Transaction rollback failed: ${formatSafeRollbackDetail(rollbackErr)}`);
+      releaseError = rollbackErr instanceof Error ? rollbackErr : new Error('Transaction rollback failed');
+    }
+  };
+
+  try {
+    await client.query('BEGIN');
+    inTransaction = true;
+
+    const result = await work(client, { rollback: rollbackOnce });
+
+    if (inTransaction) {
+      await client.query('COMMIT');
+      inTransaction = false;
+    }
+    return result;
+  } catch (err) {
+    if (inTransaction) {
+      await rollbackOnce();
+    } else {
+      releaseError = releaseError || (err instanceof Error ? err : new Error('Transaction failed'));
+    }
+    throw err;
+  } finally {
+    client.release(releaseError);
+  }
+};
+
+/**
  * Verifies Razorpay Webhook HMAC SHA-256 signature using timing-safe comparison.
  */
 export const verifyWebhookSignature = (rawBody, signature, secret) => {
-  if (!secret || !signature || !rawBody) return false;
+  if (!secret || typeof signature !== 'string' || !signature || rawBody === undefined || rawBody === null) {
+    return false;
+  }
   try {
-    const bodyBuffer = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(rawBody);
+    const bodyBuffer = Buffer.isBuffer(rawBody)
+      ? rawBody
+      : typeof rawBody === 'string'
+        ? Buffer.from(rawBody, 'utf8')
+        : null;
+    if (!bodyBuffer || bodyBuffer.length === 0) return false;
     const expected = crypto.createHmac('sha256', secret).update(bodyBuffer).digest('hex');
     if (expected.length !== signature.length) return false;
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+    return crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(signature, 'utf8'));
   } catch {
     return false;
   }
@@ -259,89 +330,99 @@ export const verifyWebhookSignature = (rawBody, signature, secret) => {
  * Strictly idempotent with transactional order locking.
  * Safely handles race conditions with customer cancellation.
  */
-export const recordPayment = async ({
-  orderId = null,
-  userId = null,
-  provider = 'razorpay',
-  providerOrderId = null,
-  providerPaymentId = null,
-  providerSignature = null,
-  amount: providedAmount = null,
-  currency = 'INR',
-  status = 'paid',
-  actorId = null,
-  actorRole = 'system',
-  reqIp = null,
-}) => {
-  const client = await pool.connect();
+export const recordPayment = async (
+  {
+    orderId = null,
+    userId = null,
+    provider = 'razorpay',
+    providerOrderId = null,
+    providerPaymentId = null,
+    providerSignature = null,
+    amount: providedAmount = null,
+    currency = 'INR',
+    status = 'paid',
+    actorId = null,
+    actorRole = 'system',
+    reqIp = null,
+    client: inlineClient = null,
+  } = {},
+  externalClient = null
+) => runInTransaction('Payment.recordPayment', async (client) => {
+  // 1. Check if payment with this provider_payment_id already exists
+  if (providerPaymentId) {
+    const { rows: existing } = await client.query(
+      'SELECT * FROM payments WHERE provider_payment_id = $1 LIMIT 1',
+      [providerPaymentId]
+    );
+    if (existing.length) {
+      return existing[0];
+    }
+  }
 
-  try {
-    await client.query('BEGIN');
+  // 2. Resolve target order with row-level lock FIRST (Canonical lock order: orders -> payments)
+  let targetOrderId = orderId;
+  if (!targetOrderId && providerOrderId) {
+    const { rows: existingCreated } = await client.query(
+      'SELECT order_id FROM payments WHERE provider_order_id = $1 LIMIT 1',
+      [providerOrderId]
+    );
+    if (existingCreated.length && existingCreated[0].order_id) {
+      targetOrderId = existingCreated[0].order_id;
+    }
+  }
 
-    // 1. Check if payment with this provider_payment_id already exists
-    if (providerPaymentId) {
-      const { rows: existing } = await client.query(
-        'SELECT * FROM payments WHERE provider_payment_id = $1 LIMIT 1',
-        [providerPaymentId]
-      );
-      if (existing.length) {
-        await client.query('COMMIT');
-        return existing[0];
-      }
+  let targetOrder = null;
+  if (targetOrderId) {
+    const { rows: oRows } = await client.query(
+      'SELECT * FROM orders WHERE id = $1 FOR UPDATE',
+      [targetOrderId]
+    );
+    if (oRows.length) {
+      targetOrder = oRows[0];
+      userId = userId || targetOrder.user_id;
+    }
+  }
+
+  // Reject Cash on Delivery initiation against cancelled orders before creating or returning records
+  if (targetOrder && targetOrder.status === 'cancelled' && provider === 'cod' && status !== 'paid') {
+    throw new AppError('Cannot place Cash on Delivery on a cancelled order', 409);
+  }
+
+  // 3. Idempotency: Check if a payment for this order is already recorded (locking payments AFTER orders)
+  if (targetOrderId) {
+    const { rows: existingForTarget } = await client.query(
+      `SELECT * FROM payments
+       WHERE order_id = $1 AND status = 'paid'
+       ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+      [targetOrderId]
+    );
+    if (existingForTarget.length) {
+      return existingForTarget[0];
     }
 
-    // 2. Resolve target order with row-level lock
-    let targetOrderId = orderId;
-    if (!targetOrderId && providerOrderId) {
-      const { rows: existingCreated } = await client.query(
-        'SELECT order_id FROM payments WHERE provider_order_id = $1 LIMIT 1',
-        [providerOrderId]
-      );
-      if (existingCreated.length && existingCreated[0].order_id) {
-        targetOrderId = existingCreated[0].order_id;
-      }
-    }
-
-    let targetOrder = null;
-    if (targetOrderId) {
-      const { rows: oRows } = await client.query(
-        'SELECT * FROM orders WHERE id = $1 FOR UPDATE',
+    if (provider === 'cod') {
+      const { rows: existingCod } = await client.query(
+        `SELECT * FROM payments
+         WHERE order_id = $1 AND provider = 'cod'
+         ORDER BY id DESC LIMIT 1 FOR UPDATE`,
         [targetOrderId]
       );
-      if (oRows.length) {
-        targetOrder = oRows[0];
-        userId = userId || targetOrder.user_id;
+      if (existingCod.length && existingCod[0].status !== 'failed') {
+        return existingCod[0];
       }
     }
+  }
 
-    // 3. Idempotency: Check if a payment for this order is already recorded
-    if (targetOrderId) {
-      // If a paid payment already exists, return it immediately
-      const { rows: existingForTarget } = await client.query(
-        `SELECT * FROM payments 
-         WHERE order_id = $1 AND status = 'paid' 
-         ORDER BY id DESC LIMIT 1`,
-        [targetOrderId]
-      );
-      if (existingForTarget.length) {
-        await client.query('COMMIT');
-        return existingForTarget[0];
-      }
-
-      // If this is a COD verification call and a COD payment already exists, return it
-      if (provider === 'cod') {
-        const { rows: existingCod } = await client.query(
-          `SELECT * FROM payments 
-           WHERE order_id = $1 AND provider = 'cod' 
-           ORDER BY id DESC LIMIT 1`,
-          [targetOrderId]
-        );
-        if (existingCod.length) {
-          await client.query('COMMIT');
-          return existingCod[0];
-        }
-      }
-    }
+  if (
+    targetOrder &&
+    !['pending', 'cancelled', 'refunded'].includes(targetOrder.status) &&
+    status !== 'failed'
+  ) {
+    throw new AppError(
+      `Cannot record payment for order in "${targetOrder.status}" status.`,
+      409
+    );
+  }
 
     // 4. Validate currency and amount against target order & existing 'created' payment
     const normalizedCurrency = String(currency || 'INR').trim().toUpperCase();
@@ -444,35 +525,59 @@ export const recordPayment = async ({
 
     // 7. Order status and inventory synchronization
     if (targetOrder) {
-      if (targetOrder.status === 'cancelled') {
-        // Race condition: Order was already cancelled by customer or admin!
-        // Do NOT reopen the order and do NOT convert reservations.
-        // Mark payment as requiring refund.
-        await client.query(
-          `UPDATE payments SET refund_status = 'pending' WHERE id = $1`,
-          [updatedPayment.id]
-        );
-        updatedPayment.refund_status = 'pending';
+      if (targetOrder.status === 'cancelled' || targetOrder.status === 'refunded') {
+        // Race condition or late webhook: Order is already cancelled or refunded.
+        // Never reopen the order, never recreate/confirm reservations, and never deduct stock.
+        if (status === 'paid') {
+          await client.query(
+            `UPDATE payments SET refund_status = 'pending' WHERE id = $1`,
+            [updatedPayment.id]
+          );
+          updatedPayment.refund_status = 'pending';
 
-        await client.query(
-          `INSERT INTO audit_logs (
-            user_id, action, entity_type, entity_id, details, ip_address, created_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
-          [
-            actorId || userId,
-            'PAYMENT_ON_CANCELLED_ORDER',
-            'payments',
-            String(updatedPayment.id),
-            JSON.stringify({
-              orderId: targetOrder.id,
-              orderNumber: targetOrder.order_number,
-              providerPaymentId,
-              amount,
-              warning: 'Payment verified after order cancellation. Refund marked pending.',
-            }),
-            reqIp || null,
-          ]
-        );
+          await client.query(
+            `INSERT INTO audit_logs (
+              user_id, action, entity_type, entity_id, details, ip_address, created_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+            [
+              actorId || userId,
+              'PAYMENT_ON_CANCELLED_ORDER',
+              'payments',
+              String(updatedPayment.id),
+              JSON.stringify({
+                orderId: targetOrder.id,
+                orderNumber: targetOrder.order_number,
+                orderStatus: targetOrder.status,
+                providerPaymentId,
+                amount,
+                warning: `Captured payment verified on ${targetOrder.status} order. Refund marked pending.`,
+              }),
+              reqIp || null,
+            ]
+          );
+        } else if (status === 'failed') {
+          // Failed payment webhook arriving after cancellation must never flag refund_status='pending'
+          await Reservation.releaseReservationsForOrder(targetOrder.id, 'released', client);
+
+          await client.query(
+            `INSERT INTO audit_logs (
+              user_id, action, entity_type, entity_id, details, ip_address, created_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+            [
+              actorId || userId,
+              'PAYMENT_FAILED',
+              'payments',
+              String(updatedPayment.id),
+              JSON.stringify({
+                orderId: targetOrder.id,
+                orderStatus: targetOrder.status,
+                providerOrderId,
+                providerPaymentId,
+              }),
+              reqIp || null,
+            ]
+          );
+        }
       } else if ((status === 'paid' || provider === 'cod') && targetOrder.status === 'pending') {
         // Convert reservations to completed stock deductions
         await Reservation.confirmReservationsForOrder(targetOrder.id, updatedPayment.id, client);
@@ -531,15 +636,8 @@ export const recordPayment = async ({
       }
     }
 
-    await client.query('COMMIT');
-    return updatedPayment;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-};
+  return updatedPayment;
+}, inlineClient || externalClient);
 
 export const listAll = async ({ page = 1, limit = 20 }) => {
   const safePage = Math.max(1, Number(page) || 1);
@@ -572,35 +670,72 @@ export const recordRefund = async (
   id,
   {
     refundAmount,
+    orderId: expectedOrderId = null,
     refundStatus = null,
     isGatewayConfirmed = false,
+    restock = null,
     actorId = null,
     actorRole = 'admin',
     reqIp = null,
     reason = null,
-  } = {}
-) => {
-  const client = await pool.connect();
+    client: inlineClient = null,
+  } = {},
+  externalClient = null
+) => runInTransaction('Payment.recordRefund', async (client) => {
+    const cleanId = String(id || '').trim();
+    if (!cleanId) {
+      throw new AppError('Payment identifier is required for refund processing.', 400);
+    }
 
-  try {
-    await client.query('BEGIN');
-
-    const isNumeric = /^\d+$/.test(String(id || '').trim());
+    const isNumeric = /^\d+$/.test(cleanId);
     const where = isNumeric ? 'WHERE id = $1' : 'WHERE provider_payment_id = $1';
-    const param = isNumeric ? parseInt(id, 10) : String(id || '').trim();
+    const param = isNumeric ? parseInt(cleanId, 10) : cleanId;
+
+    // 1. Canonical lock order: discover order_id first, then lock orders FOR UPDATE BEFORE payments FOR UPDATE
+    const { rows: preLookup } = await client.query(
+      `SELECT id, order_id FROM payments ${where} LIMIT 1`,
+      [param]
+    );
+    if (!preLookup.length) {
+      throw new AppError('Payment transaction not found', 404);
+    }
+
+    let lockedOrder = null;
+    const preOrderId = preLookup[0].order_id;
+    if (expectedOrderId !== undefined && expectedOrderId !== null) {
+      const numericExpected = Number(expectedOrderId);
+      if (!Number.isSafeInteger(numericExpected) || numericExpected <= 0 || Number(preOrderId) !== numericExpected) {
+        throw new AppError('Payment does not belong to the specified order.', 400);
+      }
+    }
+
+    if (preOrderId) {
+      const { rows: oRows } = await client.query(
+        'SELECT * FROM orders WHERE id = $1 FOR UPDATE',
+        [preOrderId]
+      );
+      lockedOrder = oRows[0] || null;
+    }
 
     const { rows: existing } = await client.query(
       `SELECT * FROM payments ${where} FOR UPDATE`,
       [param]
     );
-
     if (!existing.length) {
       throw new AppError('Payment transaction not found', 404);
     }
 
     const payment = existing[0];
 
-    // Status validation: payment must have been successful
+    if (payment.order_id && (!lockedOrder || Number(lockedOrder.id) !== Number(payment.order_id))) {
+      throw new AppError('Payment order association changed concurrently. Retry refund operation.', 409);
+    }
+
+    if (expectedOrderId !== undefined && expectedOrderId !== null && Number(payment.order_id) !== Number(expectedOrderId)) {
+      throw new AppError('Payment does not belong to the specified order.', 400);
+    }
+
+    // 2. Status validation: only captured ('paid') or already-refunded transactions are eligible
     if (payment.status !== 'paid' && payment.status !== 'refunded') {
       throw new AppError(
         `Cannot refund payment in "${payment.status}" status. Only confirmed paid transactions can be refunded.`,
@@ -608,46 +743,71 @@ export const recordRefund = async (
       );
     }
 
-    // Amount validation
-    const parsedAmount = refundAmount !== undefined && refundAmount !== null
-      ? Number(refundAmount)
-      : Number(payment.amount);
+    // 3. Validate amount in integer paise
+    const paymentTotal = Number(payment.amount);
+    const paymentPaise = Math.round(paymentTotal * 100);
+    const existingRefundPaise = Math.round(Number(payment.refund_amount || 0) * 100);
 
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+    const parsedAmount =
+      refundAmount !== undefined && refundAmount !== null
+        ? Number(refundAmount)
+        : (refundStatus === 'failed' && existingRefundPaise > 0
+            ? Number(payment.refund_amount)
+            : paymentTotal);
+
+    const refundPaise = Math.round(parsedAmount * 100);
+
+    if (!Number.isFinite(parsedAmount) || refundPaise <= 0) {
       throw new AppError('Refund amount must be a positive number greater than zero', 400);
     }
 
-    const paymentTotal = Number(payment.amount);
-    if (parsedAmount > paymentTotal) {
+    if (refundPaise > paymentPaise) {
       throw new AppError(
         `Refund amount (₹${parsedAmount}) exceeds maximum transaction total (₹${paymentTotal})`,
         400
       );
     }
 
-    // Determine target statuses based on gateway confirmation
-    let targetPaymentStatus = payment.status;
-    let targetRefundStatus = refundStatus;
+    const currentRefundStatus = payment.refund_status || null;
+    const effectiveGatewayConfirmed = isGatewayConfirmed === true;
 
-    if (refundStatus === 'failed') {
-      targetRefundStatus = 'failed';
-    } else if (isGatewayConfirmed) {
-      targetPaymentStatus = 'refunded';
-      targetRefundStatus = refundStatus || 'processed';
-    } else {
-      // Gateway confirmation is unavailable (test mode / manual admin initiation)
-      // Represent refund accurately as pending rather than falsely claiming completed
-      targetRefundStatus = 'pending';
+    // 4. Enforce strict refund state transitions (no spoofing, no regressing processed refunds)
+    if (payment.status === 'refunded' || currentRefundStatus === 'processed') {
+      if (effectiveGatewayConfirmed && refundStatus === 'processed' && existingRefundPaise === refundPaise) {
+        return payment;
+      }
+      throw new AppError(
+        'Payment has already been refunded and cannot be refunded again or reverted.',
+        409
+      );
     }
 
-    // Idempotency: If payment already matches target payment and refund statuses, return existing record without duplicate audit log
-    if (
-      payment.status === targetPaymentStatus &&
-      payment.refund_status === targetRefundStatus &&
-      Number(payment.refund_amount) === parsedAmount
-    ) {
-      await client.query('COMMIT');
-      return payment;
+    let targetPaymentStatus = payment.status;
+    let targetRefundStatus = 'pending';
+
+    if (!effectiveGatewayConfirmed) {
+      // Admin / non-gateway initiation can only mark refund as 'pending'
+      if (currentRefundStatus === 'pending') {
+        if (existingRefundPaise === refundPaise) {
+          return payment;
+        }
+        throw new AppError(
+          'A refund request is already pending for this payment. Wait for gateway confirmation before changing the refund amount.',
+          409
+        );
+      }
+      targetPaymentStatus = 'paid';
+      targetRefundStatus = 'pending';
+    } else if (refundStatus === 'failed') {
+      if (currentRefundStatus === 'failed' && existingRefundPaise === refundPaise) {
+        return payment;
+      }
+      targetPaymentStatus = 'paid';
+      targetRefundStatus = 'failed';
+    } else {
+      const isFullRefund = refundPaise === paymentPaise;
+      targetPaymentStatus = isFullRefund ? 'refunded' : 'paid';
+      targetRefundStatus = 'processed';
     }
 
     const { rows: updated } = await client.query(
@@ -660,9 +820,29 @@ export const recordRefund = async (
       [parsedAmount, targetRefundStatus, targetPaymentStatus, payment.id]
     );
 
-    const auditAction = isGatewayConfirmed
-      ? 'REFUND_PROCESSED'
-      : (targetRefundStatus === 'failed' ? 'REFUND_FAILED' : 'REFUND_REQUESTED');
+    const updatedPayment = updated[0];
+
+    let orderRefundSync = null;
+    if (
+      effectiveGatewayConfirmed &&
+      targetRefundStatus === 'processed' &&
+      refundPaise === paymentPaise &&
+      lockedOrder
+    ) {
+      orderRefundSync = await applyConfirmedOrderRefundTransition(client, lockedOrder, {
+        paymentId: payment.id,
+        restock,
+        isFullRefund: true,
+        actorId,
+        actorRole,
+        reqIp,
+      });
+    }
+
+    const auditAction =
+      effectiveGatewayConfirmed && targetRefundStatus === 'processed'
+        ? 'REFUND_PROCESSED'
+        : (targetRefundStatus === 'failed' ? 'REFUND_FAILED' : 'REFUND_REQUESTED');
 
     await client.query(
       `INSERT INTO audit_logs (
@@ -681,7 +861,9 @@ export const recordRefund = async (
           previousRefundStatus: payment.refund_status,
           newRefundStatus: targetRefundStatus,
           refundAmount: parsedAmount,
-          isGatewayConfirmed,
+          isGatewayConfirmed: effectiveGatewayConfirmed,
+          orderStatusAfterRefund: orderRefundSync?.status || lockedOrder?.status || null,
+          orderRestocked: Boolean(orderRefundSync?.didRestock),
           reason: reason || null,
           actorId,
           actorRole,
@@ -690,19 +872,13 @@ export const recordRefund = async (
       ]
     );
 
-    await client.query('COMMIT');
-    return updated[0];
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-};
+    return updatedPayment;
+}, inlineClient || externalClient);
 
 /**
  * Confirms physical cash collection for a Cash on Delivery (COD) order.
- * - Enforces row-level locking (FOR UPDATE)
+ * - Enforces canonical row lock ordering: orders FOR UPDATE -> payments FOR UPDATE
+ * - Rejects collection on cancelled/refunded orders
  * - Transitions status from 'created' to 'paid'
  * - Strictly idempotent: duplicate calls return existing paid payment without duplicate logs
  * - Writes atomic audit log entry
@@ -713,10 +889,25 @@ export const confirmCodPayment = async ({
   actorId = null,
   actorRole = 'admin',
   reqIp = null,
-} = {}) => {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+} = {}) => runInTransaction('Payment.confirmCodPayment', async (client) => {
+    let targetOrderId = orderId ? Number(orderId) : null;
+    if (!targetOrderId && paymentId) {
+      const isNumeric = /^\d+$/.test(String(paymentId).trim());
+      const where = isNumeric ? 'WHERE id = $1' : 'WHERE provider_payment_id = $1';
+      const param = isNumeric ? parseInt(paymentId, 10) : String(paymentId).trim();
+      const { rows: preLookup } = await client.query(`SELECT id, order_id FROM payments ${where} LIMIT 1`, [param]);
+      if (!preLookup.length) {
+        throw new AppError('COD payment transaction not found', 404);
+      }
+      targetOrderId = preLookup[0].order_id;
+    }
+
+    if (targetOrderId) {
+      const { rows: oRows } = await client.query('SELECT id, status FROM orders WHERE id = $1 FOR UPDATE', [targetOrderId]);
+      if (oRows.length && (oRows[0].status === 'cancelled' || oRows[0].status === 'refunded')) {
+        throw new AppError(`Cannot collect COD payment for a "${oRows[0].status}" order`, 409);
+      }
+    }
 
     let payment = null;
     if (paymentId) {
@@ -743,7 +934,6 @@ export const confirmCodPayment = async ({
 
     // Idempotency: If already marked as paid, return existing payment without duplicating
     if (payment.status === 'paid') {
-      await client.query('COMMIT');
       return payment;
     }
 
@@ -778,12 +968,5 @@ export const confirmCodPayment = async ({
       ]
     );
 
-    await client.query('COMMIT');
     return updated[0];
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
-  }
-};
+});
