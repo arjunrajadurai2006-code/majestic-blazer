@@ -25,11 +25,7 @@ export const list = asyncHandler(async (req, res) => {
     includeInactive,
   });
 
-  if (includeInactive || req.query.all === 'true' || req.headers.authorization) {
-    res.setHeader('Cache-Control', 'no-store');
-  } else {
-    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-  }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
 
   res.json({
     success: true,
@@ -47,13 +43,16 @@ export const getBySlug = asyncHandler(async (req, res) => {
   const product = await Product.findBySlug(req.params.slug);
   if (!product) throw new AppError('Product not found', 404);
   const related = await Product.getRelated(product.id, product.category_id, 4);
-  res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json({ success: true, data: { ...product, related } });
 });
 
 export const getById = asyncHandler(async (req, res) => {
   const product = await Product.findById(req.params.id);
-  if (!product) throw new AppError('Product not found', 404);
+  if (!product || (!product.is_active && req.user?.role !== 'admin')) {
+    throw new AppError('Product not found', 404);
+  }
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json({ success: true, data: product });
 });
 
@@ -85,11 +84,21 @@ export const updateStatus = asyncHandler(async (req, res) => {
 });
 
 export const remove = asyncHandler(async (req, res) => {
-  const result = await Product.remove(req.params.id);
+  const result = await Product.remove(req.params.id, {
+    actorId: req.user?.id || null,
+    reqIp: req.ip || null,
+  });
   if (!result) throw new AppError('Product not found', 404);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   res.json({
     success: true,
     archived: false,
-    message: 'Product deleted from catalog (historical orders preserved)',
+    deleted: true,
+    data: {
+      id: result.id,
+      name: result.name,
+      slug: result.slug,
+    },
+    message: `Product "${result.name}" permanently deleted (historical orders preserved)`,
   });
 });

@@ -136,7 +136,7 @@ export default function Invoices() {
                     <td>{formatCurrency(inv.subtotal_amount)}</td>
                     <td>
                       {Number(inv.deposit_amount) > 0 ? (
-                        <span style={{ color: '#b99a58', fontWeight: 600 }}>
+                        <span style={{ color: '#111111', fontWeight: 600 }}>
                           {formatCurrency(inv.deposit_amount)}
                         </span>
                       ) : (

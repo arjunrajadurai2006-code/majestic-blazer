@@ -8,7 +8,7 @@ export const listByUser = async (userId) => {
      FROM wishlists w
      JOIN products p ON p.id = w.product_id
      JOIN categories c ON c.id = p.category_id
-     WHERE w.user_id = $1
+     WHERE w.user_id = $1 AND p.is_active = true
      ORDER BY w.created_at DESC`,
     [userId]
   );

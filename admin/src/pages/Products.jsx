@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Plus, Edit2, Trash2, Eye, Search, CheckCircle, XCircle, Upload } from 'lucide-react';
 import { api, uploadImage, resolveMediaUrl } from '../services/api';
 import Pagination from '../components/Pagination';
+import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
 
 const DEFAULT_SIZES = ['36R', '38R', '40R', '42R', '44R'];
@@ -35,6 +36,7 @@ export default function Products() {
   const [modalError, setModalError] = useState('');
   const [newSize, setNewSize] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const fileInputRef = useRef(null);
 
   // Form State
@@ -403,18 +405,34 @@ export default function Products() {
     }
   };
 
-  const handleDelete = async (id, name) => {
+  const handleDelete = (id, name, slug) => {
     if (busyId === id) return;
-    if (!window.confirm(`Are you sure you want to delete "${name}" from the catalog?`)) return;
+    setDeleteTarget({ id, name, slug });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || busyId === deleteTarget.id) return;
+    const target = deleteTarget;
     try {
-      setBusyId(id);
+      setBusyId(target.id);
       setError('');
       setSuccess('');
-      const res = await api.delete(`/products/${id}`);
-      setSuccess(res?.message || 'Product removed');
-      await loadData();
+      const res = await api.delete(`/products/${target.id}`);
+      if (editingProduct?.id === target.id) {
+        setIsModalOpen(false);
+        setEditingProduct(null);
+      }
+      setProducts((prev) => prev.filter((p) => p.id !== target.id));
+      setSuccess(res?.message || `Product "${target.name}" permanently deleted`);
+      setDeleteTarget(null);
+      if (products.length <= 1 && page > 1) {
+        setPage((prev) => Math.max(1, prev - 1));
+      } else {
+        await loadProducts(page, search, selectedCategory);
+      }
     } catch (err) {
       setError(err.message || 'Failed to delete product');
+      setDeleteTarget(null);
     } finally {
       setBusyId(null);
     }
@@ -549,7 +567,12 @@ export default function Products() {
                       <button className={styles.btnSecondary} onClick={() => openEditModal(p)} disabled={busyId === p.id} title="Edit Blazer">
                         <Edit2 size={14} />
                       </button>
-                      <button className={styles.btnDanger} onClick={() => handleDelete(p.id, p.name)} disabled={busyId === p.id} title="Delete">
+                      <button
+                        className={styles.btnDanger}
+                        onClick={() => handleDelete(p.id, p.name, p.slug)}
+                        disabled={busyId === p.id}
+                        title="Permanently Delete Blazer"
+                      >
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -772,7 +795,7 @@ export default function Products() {
                                   e.currentTarget.src = '/assets/products/imperial-navy-velvet-front.webp';
                                 }
                               }}
-                              style={{ width: '64px', height: '78px', objectFit: 'cover', borderRadius: '2px', border: i === 0 ? '2px solid #b99a58' : '1px solid #333' }}
+                              style={{ width: '64px', height: '78px', objectFit: 'cover', borderRadius: '2px', border: i === 0 ? '2px solid #111111' : '1px solid #D4D4D4' }}
                             />
                             <button
                               type="button"
@@ -784,7 +807,7 @@ export default function Products() {
                               ×
                             </button>
                             {i === 0 && (
-                              <span style={{ position: 'absolute', bottom: 2, left: 2, background: '#b99a58', color: '#000', fontSize: '9px', fontWeight: 700, padding: '1px 4px', borderRadius: '1px' }}>
+                              <span style={{ position: 'absolute', bottom: 2, left: 2, background: '#080808', color: '#FFFFFF', fontSize: '9px', fontWeight: 700, padding: '1px 4px', borderRadius: '1px' }}>
                                 Primary
                               </span>
                             )}
@@ -893,6 +916,18 @@ export default function Products() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Permanently Delete Blazer"
+        message={`Are you sure you want to permanently delete "${deleteTarget?.name || ''}"${deleteTarget?.slug ? ` (${deleteTarget.slug})` : ''}? This removes the product permanently from the catalog while preserving historical orders and invoices.`}
+        confirmLabel={busyId && deleteTarget?.id === busyId ? 'Deleting...' : 'Delete Permanently'}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={Boolean(busyId && deleteTarget?.id === busyId)}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

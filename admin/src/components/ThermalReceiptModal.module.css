@@ -50,8 +50,9 @@
 }
 
 .badge80mm {
-  background: #b99a58;
-  color: #000;
+  background: #2A2A2A;
+  color: #E5E5E5;
+  border: 1px solid #4A4A4A;
   font-size: 0.7rem;
   font-weight: 700;
   padding: 2px 6px;
@@ -84,9 +85,9 @@
 
 .btnPrint {
   flex: 1;
-  background: #b99a58;
-  color: #0d0d0d;
-  border: none;
+  background: #FFFFFF;
+  color: #080808;
+  border: 1px solid #FFFFFF;
   padding: 9px 14px;
   font-size: 0.82rem;
   font-weight: 700;
@@ -97,11 +98,12 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background 0.15s;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 .btnPrint:hover {
-  background: #d4b36c;
+  background: #E5E5E5;
+  border-color: #E5E5E5;
 }
 
 .btnDownload {

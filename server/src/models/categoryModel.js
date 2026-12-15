@@ -101,7 +101,7 @@ export const remove = async (id, { reassignToCategoryId = null } = {}) => {
     await client.query('COMMIT');
     return rowCount > 0 ? { removed: true, reassignedCount } : null;
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();

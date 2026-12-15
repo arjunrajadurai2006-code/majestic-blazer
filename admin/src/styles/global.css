@@ -49,7 +49,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   outline-offset: 2px;
 }
 
-.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--space-3); }
+.container { width: 100%; max-width: var(--container, 1240px); margin-inline: auto; padding-inline: var(--space-3); }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

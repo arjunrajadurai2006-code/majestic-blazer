@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Search, UserCheck, UserX, Eye, ShoppingBag, Calendar, Mail, Phone } from 'lucide-react';
 import { api } from '../services/api';
 import Pagination from '../components/Pagination';
+import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
 
 export default function Customers() {
@@ -17,6 +18,8 @@ export default function Customers() {
   // Selected customer details
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
+  const [statusTarget, setStatusTarget] = useState(null);
+  const [statusSubmitting, setStatusSubmitting] = useState(false);
 
   const loadCustomers = async (targetPage = page) => {
     try {
@@ -65,22 +68,31 @@ export default function Customers() {
     }
   };
 
-  const handleToggleStatus = async (customer) => {
+  const handleToggleStatus = (customer) => {
+    setStatusTarget(customer);
+  };
+
+  const confirmToggleStatus = async () => {
+    if (!statusTarget || statusSubmitting) return;
+    const customer = statusTarget;
     const nextStatus = !customer.is_active;
-    const action = nextStatus ? 'activate' : 'suspend';
-    if (!window.confirm(`Are you sure you want to ${action} account for ${customer.full_name}?`)) return;
 
     try {
+      setStatusSubmitting(true);
       setError('');
       setSuccess('');
       await api.patch(`/customers/${customer.id}/status`, { isActive: nextStatus });
       setSuccess(`Account status updated for ${customer.full_name}`);
+      setStatusTarget(null);
       loadCustomers();
       if (selectedCustomer && selectedCustomer.id === customer.id) {
         setSelectedCustomer(prev => ({ ...prev, is_active: nextStatus }));
       }
     } catch (err) {
       setError(err.message || 'Failed to update account status');
+      setStatusTarget(null);
+    } finally {
+      setStatusSubmitting(false);
     }
   };
 
@@ -149,7 +161,7 @@ export default function Customers() {
                     </span>
                   </td>
                   <td>
-                    <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: c.role === 'admin' ? '#b99a58' : '#aaa' }}>
+                    <span style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: c.role === 'admin' ? '#111111' : '#525252', fontWeight: c.role === 'admin' ? 700 : 500 }}>
                       {c.role}
                     </span>
                   </td>
@@ -275,6 +287,24 @@ export default function Customers() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(statusTarget)}
+        title={statusTarget?.is_active ? 'Suspend Client Account' : 'Activate Client Account'}
+        message={`Are you sure you want to ${statusTarget?.is_active ? 'suspend' : 'activate'} account for ${statusTarget?.full_name || ''}?`}
+        confirmLabel={
+          statusSubmitting
+            ? 'Updating...'
+            : statusTarget?.is_active
+            ? 'Suspend Account'
+            : 'Activate Account'
+        }
+        cancelLabel="Cancel"
+        variant={statusTarget?.is_active ? 'danger' : 'primary'}
+        loading={statusSubmitting}
+        onConfirm={confirmToggleStatus}
+        onCancel={() => setStatusTarget(null)}
+      />
     </div>
   );
 }

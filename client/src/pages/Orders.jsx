@@ -7,6 +7,8 @@ import { useDocumentSeo } from '../utils/seo';
 import { FALLBACK_PRODUCT_IMAGE, handleImageError, resolveMediaUrl } from '../utils/responsiveImage';
 import styles from './Orders.module.css';
 
+const DEFAULT_IMAGE = '/assets/products/imperial-navy-velvet-front.webp';
+
 export default function Orders() {
   useDocumentSeo({
     title: 'My Orders | MAJESTIC BLAZER',
@@ -72,24 +74,36 @@ export default function Orders() {
               </div>
 
               <div className={styles.itemList}>
-                {order.items?.map((item) => (
-                  <div key={item.id} className={styles.itemRow}>
-                    <img src={resolveMediaUrl(item.imageUrl || FALLBACK_PRODUCT_IMAGE)} alt={item.productName} className={styles.itemImg} loading="lazy" decoding="async" width="80" height="100" onError={handleImageError} />
-                    <div className={styles.itemInfo}>
-                      {!item.productDeleted && item.productSlug ? (
-                        <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
-                          {item.productName}
-                        </Link>
-                      ) : (
-                        <span className={styles.itemName}>{item.productName}</span>
-                      )}
-                      <span className={styles.itemMeta}>Size: {item.size} • Qty: {item.quantity} • SKU: {item.sku}</span>
+                {order.items?.map((item) => {
+                  const canLinkProduct = !item.productDeleted && item.productSlug && item.productAvailable !== false;
+                  return (
+                    <div key={item.id} className={styles.itemRow}>
+                      <img
+                        src={resolveMediaUrl(item.imageUrl || FALLBACK_PRODUCT_IMAGE)}
+                        alt={item.productName}
+                        className={styles.itemImg}
+                        loading="lazy"
+                        decoding="async"
+                        width="80"
+                        height="100"
+                        onError={handleImageError}
+                      />
+                      <div className={styles.itemInfo}>
+                        {canLinkProduct ? (
+                          <Link to={`/products/${item.productSlug}`} className={styles.itemName}>
+                            {item.productName}
+                          </Link>
+                        ) : (
+                          <span className={styles.itemName}>{item.productName}</span>
+                        )}
+                        <span className={styles.itemMeta}>Size: {item.size || 'Tailored'} • Qty: {item.quantity}{item.sku ? ` • SKU: ${item.sku}` : ''}</span>
+                      </div>
+                      <span className={styles.itemTotal}>
+                        ₹{(Number(item.lineTotal ?? Number(item.unitPrice) * item.quantity)).toLocaleString('en-IN')}
+                      </span>
                     </div>
-                    <span className={styles.itemTotal}>
-                      ₹{(Number(item.unitPrice) * item.quantity).toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className={styles.orderBottom}>

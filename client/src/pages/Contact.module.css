@@ -17,7 +17,7 @@
   font-family: var(--font-body);
   font-size: 0.74rem;
   letter-spacing: 0.22em;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   font-weight: 600;
   text-transform: uppercase;
   margin-bottom: 10px;
@@ -25,13 +25,13 @@
 
 .header h1 {
   font-size: clamp(2.2rem, 4vw, 3.2rem);
-  color: var(--color-white);
+  color: var(--color-text-primary);
   margin-bottom: 16px;
   font-weight: 500;
 }
 
 .subtitle {
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   font-size: 1rem;
   line-height: 1.7;
 }
@@ -51,7 +51,7 @@
 }
 
 .infoCard {
-  background: var(--color-rich-black);
+  background: var(--color-section-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   padding: 38px;
@@ -62,7 +62,7 @@
 
 .infoCard h2 {
   font-size: 1.35rem;
-  color: var(--color-white);
+  color: var(--color-text-primary);
   margin: 0;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--color-border);
@@ -76,7 +76,7 @@
 }
 
 .infoIcon {
-  color: var(--color-platinum);
+  color: var(--color-text-primary);
   flex-shrink: 0;
   margin-top: 3px;
 }
@@ -86,33 +86,42 @@
   font-size: 0.76rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   margin-bottom: 4px;
+}
+
+.infoRow span {
+  color: var(--color-text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.6;
 }
 
 .address {
   font-style: normal;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   font-size: 0.95rem;
   line-height: 1.6;
 }
 
 .phoneLink,
 .infoRow a {
-  color: var(--color-white);
+  color: var(--color-text-primary);
   font-size: 0.95rem;
+  font-weight: 500;
   text-decoration: none;
   transition: color var(--transition-fast);
 }
 
 .phoneLink:hover,
 .infoRow a:hover {
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
+  text-decoration: underline;
 }
 
 .coimbatoreNote {
-  background: var(--color-rich-black, #101010);
-  border: 1px solid var(--color-border, #303030);
+  background: var(--color-section-alt);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-obsidian);
   border-radius: var(--radius-sm);
   padding: 26px 28px;
   display: flex;
@@ -122,20 +131,20 @@
 
 .coimbatoreNote h3 {
   font-size: 1.15rem;
-  color: var(--color-white, #FFFFFF);
+  color: var(--color-text-primary);
   margin: 0;
   font-weight: 500;
 }
 
 .coimbatoreNote p {
-  color: var(--color-silver, #C0C0C0);
+  color: var(--color-text-secondary);
   font-size: 0.92rem;
   line-height: 1.65;
   margin: 0;
 }
 
 .mapCard {
-  background: var(--color-rich-black);
+  background: var(--color-section-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   padding: 24px;
@@ -146,7 +155,7 @@
 
 .mapCard h3 {
   font-size: 1.05rem;
-  color: var(--color-white);
+  color: var(--color-text-primary);
   font-weight: 500;
 }
 
@@ -160,7 +169,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   font-size: 0.88rem;
   text-align: center;
   padding: 20px;
@@ -172,23 +181,23 @@
 }
 
 .formCard {
-  background: var(--color-rich-black, #101010);
-  border: 1px solid var(--color-border, #303030);
-  border-radius: var(--radius-sm, 2px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
   padding: 38px 40px;
   display: flex;
   flex-direction: column;
   gap: 28px;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-luxury);
 }
 
 .formCard h2 {
   font-family: var(--font-display, serif);
   font-size: 1.45rem;
-  color: #FFFFFF;
+  color: var(--color-text-primary);
   margin: 0;
   padding-bottom: 18px;
-  border-bottom: 1px solid var(--color-border, #303030);
+  border-bottom: 1px solid var(--color-border);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -223,41 +232,33 @@
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #C0C0C0;
+  color: var(--color-text-secondary);
   margin: 0;
   user-select: none;
 }
 
-/* Form Controls — Exact Design Requirements:
-   Background: #202020
-   Text: #F5F5F5
-   Border: #353535
-   Silver focus state
-*/
 .input,
 .select,
 .textarea {
   width: 100%;
-  background-color: #202020 !important;
-  color: #F5F5F5 !important;
-  border: 1px solid #353535 !important;
-  border-radius: 2px;
+  background-color: #FFFFFF;
+  color: #111111;
+  border: 1px solid #D4D4D4;
+  border-radius: var(--radius-sm);
   font-family: var(--font-body, sans-serif);
   font-size: 0.92rem;
   line-height: 1.5;
   box-sizing: border-box;
   outline: none;
-  transition: border-color var(--transition-fast, 0.2s ease), box-shadow var(--transition-fast, 0.2s ease);
-  color-scheme: dark;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+  color-scheme: light;
 }
 
-/* Consistent Input Heights & Padding */
 .input {
   height: 48px;
   padding: 0 16px;
 }
 
-/* Dark Custom Select Dropdown */
 .selectWrap {
   position: relative;
   width: 100%;
@@ -272,52 +273,37 @@
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23C0C0C0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23111111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: calc(100% - 16px) center;
   background-size: 16px 16px;
 }
 
 .select option {
-  background-color: #202020 !important;
-  color: #F5F5F5 !important;
+  background-color: #FFFFFF;
+  color: #111111;
   padding: 12px 16px;
 }
 
-/* Textarea */
 .textarea {
   min-height: 130px;
   padding: 14px 16px;
   resize: vertical;
 }
 
-/* Placeholder Styling: #858585 */
 .input::placeholder,
 .textarea::placeholder {
-  color: #858585 !important;
+  color: #737373;
   opacity: 1;
 }
 
-.input::-webkit-input-placeholder,
-.textarea::-webkit-input-placeholder {
-  color: #858585 !important;
-}
-
-.input::-moz-placeholder,
-.textarea::-moz-placeholder {
-  color: #858585 !important;
-  opacity: 1;
-}
-
-/* Silver Focus State: #C0C0C0 */
 .input:focus,
 .select:focus,
 .textarea:focus {
-  border-color: #C0C0C0 !important;
-  box-shadow: 0 0 0 1px #C0C0C0, 0 0 14px rgba(192, 192, 192, 0.18) !important;
+  border-color: #111111;
+  box-shadow: 0 0 0 1px #111111;
 }
 
-/* Fix Browser White Autofill Override */
 .input:-webkit-autofill,
 .input:-webkit-autofill:hover,
 .input:-webkit-autofill:focus,
@@ -327,14 +313,13 @@
 .select:-webkit-autofill,
 .select:-webkit-autofill:hover,
 .select:-webkit-autofill:focus {
-  -webkit-text-fill-color: #F5F5F5 !important;
-  -webkit-box-shadow: 0 0 0px 1000px #202020 inset !important;
-  box-shadow: 0 0 0px 1000px #202020 inset !important;
+  -webkit-text-fill-color: #111111;
+  -webkit-box-shadow: 0 0 0px 1000px #FFFFFF inset;
+  box-shadow: 0 0 0px 1000px #FFFFFF inset;
   transition: background-color 5000s ease-in-out 0s;
-  caret-color: #F5F5F5;
+  caret-color: #111111;
 }
 
-/* Aligned Submit Button Row */
 .buttonRow {
   display: grid;
   grid-template-columns: 160px 1fr;
@@ -342,15 +327,14 @@
   margin-top: 6px;
 }
 
-/* Elegant Rectangular Button Matching Black-and-Silver Luxury Theme */
 .submitBtn {
   grid-column: 2;
   justify-self: start;
   height: 48px;
-  background: #C0C0C0;
-  color: #080808;
-  border: 1px solid #C0C0C0;
-  border-radius: 2px;
+  background: var(--color-obsidian);
+  color: #FFFFFF;
+  border: 1px solid var(--color-obsidian);
+  border-radius: var(--radius-sm);
   padding: 0 36px;
   font-family: var(--font-body, sans-serif);
   font-size: 0.82rem;
@@ -362,15 +346,15 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  transition: all var(--transition-smooth, 0.25s ease);
+  transition: all var(--transition-smooth);
 }
 
 .submitBtn:hover:not(:disabled) {
-  background: #FFFFFF;
-  border-color: #FFFFFF;
-  color: #080808;
+  background: var(--color-charcoal);
+  border-color: var(--color-charcoal);
+  color: #FFFFFF;
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(192, 192, 192, 0.25);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
 }
 
 .submitBtn:active:not(:disabled) {
@@ -378,9 +362,9 @@
 }
 
 .submitBtn:disabled {
-  background: #252525;
-  border-color: #353535;
-  color: #707070;
+  background: #E5E5E5;
+  border-color: #D4D4D4;
+  color: #737373;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
@@ -397,18 +381,18 @@
 }
 
 .successIcon {
-  color: #C0C0C0;
+  color: var(--color-obsidian);
 }
 
 .successBox h3 {
-  color: #FFFFFF;
+  color: var(--color-text-primary);
   font-size: 1.35rem;
   margin: 0;
   font-weight: 500;
 }
 
 .successBox p {
-  color: #C0C0C0;
+  color: var(--color-text-secondary);
   font-size: 0.95rem;
   line-height: 1.65;
   max-width: 440px;
@@ -419,9 +403,9 @@
   height: 44px;
   margin-top: 10px;
   background: transparent;
-  color: #F5F5F5;
-  border: 1px solid #C0C0C0;
-  border-radius: 2px;
+  color: var(--color-obsidian);
+  border: 1px solid var(--color-obsidian);
+  border-radius: var(--radius-sm);
   padding: 0 28px;
   font-family: var(--font-body, sans-serif);
   font-size: 0.8rem;
@@ -432,12 +416,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--transition-smooth, 0.25s ease);
+  transition: all var(--transition-smooth);
 }
 
 .newEnquiryBtn:hover {
-  background: #C0C0C0;
-  color: #080808;
+  background: var(--color-obsidian);
+  color: #FFFFFF;
 }
 
 /* Responsive: 900px Grid Breakdown */

@@ -13,6 +13,10 @@ export const initOrderItemSnapshotSchema = async () => {
     ALTER TABLE order_items ADD COLUMN IF NOT EXISTS size VARCHAR(20);
     ALTER TABLE order_items ADD COLUMN IF NOT EXISTS color VARCHAR(80);
     ALTER TABLE order_items ADD COLUMN IF NOT EXISTS material VARCHAR(120);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS image_url VARCHAR(500);
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0;
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(10,2) NOT NULL DEFAULT 0;
+    ALTER TABLE order_items ADD COLUMN IF NOT EXISTS line_total NUMERIC(10,2);
 
     DO $$
     DECLARE
@@ -20,7 +24,7 @@ export const initOrderItemSnapshotSchema = async () => {
     BEGIN
       IF EXISTS (
         SELECT 1 FROM information_schema.columns
-        WHERE table_name = 'order_items' AND column_name = 'product_id' AND is_nullable = 'NO'
+        WHERE table_schema = current_schema() AND table_name = 'order_items' AND column_name = 'product_id' AND is_nullable = 'NO'
       ) THEN
         ALTER TABLE order_items ALTER COLUMN product_id DROP NOT NULL;
       END IF;
@@ -31,7 +35,8 @@ export const initOrderItemSnapshotSchema = async () => {
         ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
       JOIN information_schema.referential_constraints rc
         ON tc.constraint_name = rc.constraint_name AND tc.table_schema = rc.constraint_schema
-      WHERE tc.table_name = 'order_items'
+      WHERE tc.table_schema = current_schema()
+        AND tc.table_name = 'order_items'
         AND tc.constraint_type = 'FOREIGN KEY'
         AND kcu.column_name = 'product_id'
         AND rc.delete_rule <> 'SET NULL'
@@ -47,19 +52,40 @@ export const initOrderItemSnapshotSchema = async () => {
 
     UPDATE order_items oi
     SET
-      product_name = COALESCE(oi.product_name, p.name),
-      product_slug = COALESCE(oi.product_slug, p.slug),
-      product_image_url = COALESCE(
-        oi.product_image_url,
-        (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
-      ),
-      sku = COALESCE(oi.sku, (SELECT pv.sku FROM product_variants pv WHERE pv.id = oi.variant_id)),
-      size = COALESCE(oi.size, (SELECT pv.size FROM product_variants pv WHERE pv.id = oi.variant_id)),
-      color = COALESCE(oi.color, p.color),
-      material = COALESCE(oi.material, p.material)
-    FROM products p
-    WHERE oi.product_id = p.id
-      AND (oi.product_name IS NULL OR oi.sku IS NULL OR oi.size IS NULL);
+      product_name = COALESCE(oi.product_name, src.product_name),
+      product_slug = COALESCE(oi.product_slug, src.product_slug),
+      product_image_url = COALESCE(oi.product_image_url, oi.image_url, src.image_url),
+      image_url = COALESCE(oi.image_url, oi.product_image_url, src.image_url),
+      sku = COALESCE(oi.sku, src.sku),
+      size = COALESCE(oi.size, src.size),
+      color = COALESCE(oi.color, src.color),
+      material = COALESCE(oi.material, src.material),
+      line_total = COALESCE(oi.line_total, ROUND(oi.quantity * oi.unit_price, 2))
+    FROM (
+      SELECT
+        oi2.id AS order_item_id,
+        p.name AS product_name,
+        p.slug AS product_slug,
+        p.color,
+        p.material,
+        pv.sku,
+        pv.size,
+        (SELECT img.url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS image_url
+      FROM order_items oi2
+      LEFT JOIN product_variants pv ON pv.id = oi2.variant_id
+      JOIN products p ON p.id = COALESCE(oi2.product_id, pv.product_id)
+    ) AS src
+    WHERE oi.id = src.order_item_id
+      AND (oi.product_name IS NULL OR oi.sku IS NULL OR oi.size IS NULL OR oi.image_url IS NULL OR oi.product_image_url IS NULL OR oi.line_total IS NULL);
+
+    UPDATE order_items
+    SET
+      image_url = COALESCE(image_url, product_image_url),
+      product_image_url = COALESCE(product_image_url, image_url),
+      line_total = COALESCE(line_total, ROUND(quantity * unit_price, 2))
+    WHERE image_url IS DISTINCT FROM COALESCE(image_url, product_image_url)
+       OR product_image_url IS DISTINCT FROM COALESCE(product_image_url, image_url)
+       OR line_total IS NULL;
   `);
 };
 
@@ -91,7 +117,13 @@ export const create = async (userId, {
         `SELECT pv.*, p.name AS product_name, p.slug AS product_slug,
            p.color AS product_color, p.material AS product_material,
            p.sale_price, p.is_purchasable, p.is_active,
-           (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1) AS product_image_url
+           (
+             SELECT url
+             FROM product_images img
+             WHERE img.product_id = p.id
+             ORDER BY img.is_primary DESC, img.sort_order ASC
+             LIMIT 1
+           ) AS image_url
          FROM product_variants pv
          JOIN products p ON p.id = pv.product_id
          WHERE pv.id = $1 FOR UPDATE`,
@@ -123,20 +155,25 @@ export const create = async (userId, {
       }
 
       const unitPrice = Number(variant.sale_price);
-      subtotal += unitPrice * item.quantity;
+      const lineTotal = Number((unitPrice * item.quantity).toFixed(2));
+      subtotal += lineTotal;
 
       validatedItems.push({
         productId: variant.product_id,
         variantId: variant.id,
         productName: variant.product_name,
         productSlug: variant.product_slug,
-        productImageUrl: variant.product_image_url || null,
+        productImageUrl: variant.image_url || null,
+        imageUrl: variant.image_url || null,
         sku: variant.sku,
         size: variant.size,
         color: variant.product_color || null,
         material: variant.product_material || null,
         quantity: item.quantity,
         unitPrice,
+        discountAmount: 0,
+        taxAmount: 0,
+        lineTotal,
       });
 
       // NOTE: Stock is NOT decremented here! It is temporarily reserved with a 15-minute expiry.
@@ -172,9 +209,10 @@ export const create = async (userId, {
     for (const item of validatedItems) {
       await client.query(
         `INSERT INTO order_items (
-           order_id, product_id, variant_id, quantity, unit_price,
-           product_name, product_slug, product_image_url, sku, size, color, material
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+          order_id, product_id, variant_id, quantity, unit_price,
+          product_name, product_slug, product_image_url, sku, size, color, material,
+          image_url, discount_amount, tax_amount, line_total
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
         [
           order.id,
           item.productId,
@@ -183,11 +221,15 @@ export const create = async (userId, {
           item.unitPrice,
           item.productName,
           item.productSlug,
-          item.productImageUrl,
+          item.imageUrl,
           item.sku,
           item.size,
           item.color,
           item.material,
+          item.imageUrl,
+          item.discountAmount,
+          item.taxAmount,
+          item.lineTotal,
         ]
       );
     }
@@ -241,18 +283,19 @@ export const listMine = async (userId) => {
          'productName', COALESCE(oi.product_name, p.name, 'Deleted Product'),
          'productSlug', COALESCE(p.slug, oi.product_slug),
          'productDeleted', (oi.product_id IS NULL OR p.id IS NULL),
-         'imageUrl', COALESCE(
-           oi.product_image_url,
-           (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
-         ),
+         'productAvailable', (p.id IS NOT NULL AND p.is_active = true),
+         'imageUrl', COALESCE(oi.image_url, oi.product_image_url, (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)),
          'variantId', oi.variant_id,
          'size', COALESCE(oi.size, pv.size),
          'sku', COALESCE(oi.sku, pv.sku),
          'color', COALESCE(oi.color, p.color),
          'material', COALESCE(oi.material, p.material),
          'quantity', oi.quantity,
-         'unitPrice', oi.unit_price
-       )) FROM order_items oi
+         'unitPrice', oi.unit_price,
+         'discountAmount', COALESCE(oi.discount_amount, 0),
+         'taxAmount', COALESCE(oi.tax_amount, 0),
+         'lineTotal', COALESCE(oi.line_total, oi.quantity * oi.unit_price)
+       ) ORDER BY oi.id ASC) FROM order_items oi
        LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN product_variants pv ON pv.id = oi.variant_id
        WHERE oi.order_id = o.id) AS items,
@@ -283,18 +326,19 @@ export const getById = async (id, userId = null) => {
          'productName', COALESCE(oi.product_name, p.name, 'Deleted Product'),
          'productSlug', COALESCE(p.slug, oi.product_slug),
          'productDeleted', (oi.product_id IS NULL OR p.id IS NULL),
-         'imageUrl', COALESCE(
-           oi.product_image_url,
-           (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
-         ),
+         'productAvailable', (p.id IS NOT NULL AND p.is_active = true),
+         'imageUrl', COALESCE(oi.image_url, oi.product_image_url, (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)),
          'variantId', oi.variant_id,
          'size', COALESCE(oi.size, pv.size),
          'sku', COALESCE(oi.sku, pv.sku),
          'color', COALESCE(oi.color, p.color),
          'material', COALESCE(oi.material, p.material),
          'quantity', oi.quantity,
-         'unitPrice', oi.unit_price
-       )) FROM order_items oi
+         'unitPrice', oi.unit_price,
+         'discountAmount', COALESCE(oi.discount_amount, 0),
+         'taxAmount', COALESCE(oi.tax_amount, 0),
+         'lineTotal', COALESCE(oi.line_total, oi.quantity * oi.unit_price)
+       ) ORDER BY oi.id ASC) FROM order_items oi
        LEFT JOIN products p ON p.id = oi.product_id
        LEFT JOIN product_variants pv ON pv.id = oi.variant_id
        WHERE oi.order_id = o.id) AS items,

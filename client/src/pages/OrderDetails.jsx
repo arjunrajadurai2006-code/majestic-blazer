@@ -451,44 +451,33 @@ export default function OrderDetails() {
 
           <div className={styles.itemsList}>
             {order.items?.map((item) => {
-              const itemTotal = Number(item.unitPrice) * item.quantity;
+              const itemTotal = Number(item.lineTotal ?? Number(item.unitPrice) * item.quantity);
               const imageSrc = resolveMediaUrl(item.imageUrl || DEFAULT_IMAGE);
-              const hasActiveLink = !item.productDeleted && Boolean(item.productSlug);
+              const hasActiveLink = !item.productDeleted && Boolean(item.productSlug) && item.productAvailable !== false;
+              const imgEl = (
+                <img
+                  src={imageSrc}
+                  alt={item.productName}
+                  className={styles.itemImage}
+                  loading="lazy"
+                  decoding="async"
+                  width="90"
+                  height="110"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = DEFAULT_IMAGE;
+                  }}
+                />
+              );
 
               return (
                 <article key={item.id} className={styles.itemCard}>
                   {hasActiveLink ? (
                     <Link to={`/products/${item.productSlug}`} className={styles.itemImageLink}>
-                      <img
-                        src={imageSrc}
-                        alt={item.productName}
-                        className={styles.itemImage}
-                        loading="lazy"
-                        decoding="async"
-                        width="90"
-                        height="110"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = DEFAULT_IMAGE;
-                        }}
-                      />
+                      {imgEl}
                     </Link>
                   ) : (
-                    <div className={styles.itemImageLink}>
-                      <img
-                        src={imageSrc}
-                        alt={item.productName}
-                        className={styles.itemImage}
-                        loading="lazy"
-                        decoding="async"
-                        width="90"
-                        height="110"
-                        onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = DEFAULT_IMAGE;
-                        }}
-                      />
-                    </div>
+                    <div className={styles.itemImageLink}>{imgEl}</div>
                   )}
 
                   <div className={styles.itemDetails}>

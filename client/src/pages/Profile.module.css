@@ -22,7 +22,7 @@
   font-family: var(--font-body);
   font-size: 0.74rem;
   letter-spacing: 0.2em;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   font-weight: 600;
   text-transform: uppercase;
   margin-bottom: 6px;
@@ -30,7 +30,7 @@
 
 .header h1 {
   font-size: clamp(1.8rem, 3.2vw, 2.5rem);
-  color: var(--color-white);
+  color: var(--color-text-primary);
   font-weight: 500;
 }
 
@@ -38,11 +38,13 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: transparent;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
-  color: var(--color-silver);
-  padding: 8px 18px;
+  color: var(--color-text-secondary);
+  padding: 10px 18px;
+  min-height: 44px;
   font-size: 0.78rem;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
   cursor: pointer;
@@ -51,8 +53,9 @@
 }
 
 .logoutBtn:hover {
-  border-color: #e06c75;
-  color: #e06c75;
+  border-color: #c81e1e;
+  color: #c81e1e;
+  background: rgba(200, 30, 30, 0.04);
 }
 
 /* Quick Access Tiles */
@@ -64,7 +67,7 @@
 }
 
 .tile {
-  background: var(--color-rich-black);
+  background: var(--color-section-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   padding: 26px;
@@ -76,12 +79,14 @@
 }
 
 .tile:hover {
-  border-color: var(--color-silver);
+  border-color: var(--color-text-primary);
+  background: var(--color-surface);
   transform: translateY(-2px);
+  box-shadow: var(--shadow-subtle);
 }
 
 .tileIcon {
-  color: var(--color-platinum);
+  color: var(--color-text-primary);
   flex-shrink: 0;
 }
 
@@ -89,17 +94,18 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .tile strong {
-  color: var(--color-white);
+  color: var(--color-text-primary);
   font-size: 1.05rem;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .tile span {
-  color: var(--color-muted);
-  font-size: 0.8rem;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
 }
 
 /* Grid */
@@ -110,19 +116,30 @@
   align-items: flex-start;
 }
 
+.leftCol,
+.rightCol {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
 .card {
-  background: var(--color-rich-black);
+  background: var(--color-section-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   padding: 32px;
   display: flex;
   flex-direction: column;
   gap: 24px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .card h2 {
   font-size: 1.35rem;
-  color: var(--color-white);
+  color: var(--color-text-primary);
   font-weight: 500;
 }
 
@@ -137,8 +154,9 @@
   flex-direction: column;
   gap: 6px;
   font-size: 0.76rem;
+  font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   text-transform: uppercase;
 }
 
@@ -146,23 +164,29 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-white);
+  color: var(--color-text-primary);
   padding: 11px 14px;
-  font-size: 0.88rem;
+  min-height: 44px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: 0.9rem;
   outline: none;
+  transition: border-color var(--transition-fast);
 }
 
 .form input:focus {
-  border-color: var(--color-silver);
+  border-color: var(--color-text-primary);
 }
 
 .saveBtn {
   align-self: flex-start;
-  background: var(--color-white);
-  color: var(--color-obsidian);
-  border: 1px solid var(--color-white);
+  background: var(--color-obsidian);
+  color: #FFFFFF;
+  border: 1px solid var(--color-obsidian);
   border-radius: var(--radius-sm);
   padding: 12px 28px;
+  min-height: 44px;
   font-size: 0.82rem;
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -172,8 +196,14 @@
 }
 
 .saveBtn:hover:not(:disabled) {
-  background: var(--color-platinum);
-  border-color: var(--color-platinum);
+  background: var(--color-charcoal);
+  border-color: var(--color-charcoal);
+  color: #FFFFFF;
+}
+
+.saveBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .cardHeader {
@@ -188,11 +218,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: transparent;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
-  color: var(--color-silver);
-  padding: 6px 14px;
+  color: var(--color-text-primary);
+  padding: 8px 14px;
+  min-height: 44px;
   font-size: 0.76rem;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   border-radius: var(--radius-sm);
@@ -201,9 +233,9 @@
 }
 
 .addAddrToggle:hover {
-  background: var(--color-surface);
-  border-color: var(--color-silver);
-  color: var(--color-white);
+  background: var(--color-obsidian);
+  border-color: var(--color-obsidian);
+  color: #FFFFFF;
 }
 
 .addAddrForm {
@@ -221,72 +253,100 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .formGroup label {
   font-size: 0.74rem;
+  font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   text-transform: uppercase;
 }
 
 .formGroup input {
-  background: var(--color-rich-black);
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-white);
+  color: var(--color-text-primary);
   padding: 10px 14px;
-  font-size: 0.88rem;
+  min-height: 44px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  font-size: 0.9rem;
   outline: none;
+  transition: border-color var(--transition-fast);
 }
 
 .formGroup input:focus {
-  border-color: var(--color-silver);
+  border-color: var(--color-text-primary);
+}
+
+.formGroup .disabledInput,
+.form .disabledInput {
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+  cursor: not-allowed;
+}
+
+.formGroup small {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
 }
 
 .formRow3 {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+  width: 100%;
 }
 
 .formRow3 > div {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .formRow3 label {
   font-size: 0.74rem;
+  font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
   text-transform: uppercase;
 }
 
 .formRow3 input {
-  background: var(--color-rich-black);
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
-  color: var(--color-white);
+  color: var(--color-text-primary);
   padding: 10px 14px;
-  font-size: 0.88rem;
+  min-height: 44px;
+  font-size: 0.9rem;
   outline: none;
   width: 100%;
   box-sizing: border-box;
+  transition: border-color var(--transition-fast);
 }
 
 .formRow3 input:focus {
-  border-color: var(--color-silver);
+  border-color: var(--color-text-primary);
 }
 
 .checkboxLabel {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 0.82rem;
-  color: var(--color-silver);
+  font-size: 0.84rem;
+  color: var(--color-text-secondary);
   cursor: pointer;
   user-select: none;
+}
+
+.checkboxLabel input {
+  accent-color: var(--color-obsidian);
 }
 
 .formBtns {
@@ -296,10 +356,11 @@
 }
 
 .cancelBtn {
-  background: transparent;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   padding: 12px 20px;
+  min-height: 44px;
   font-size: 0.82rem;
   font-weight: 500;
   letter-spacing: 0.08em;
@@ -310,8 +371,8 @@
 }
 
 .cancelBtn:hover {
-  border-color: var(--color-silver);
-  color: var(--color-white);
+  border-color: var(--color-text-primary);
+  color: var(--color-text-primary);
 }
 
 .addressList {
@@ -330,6 +391,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  min-width: 0;
 }
 
 .addrText,
@@ -338,7 +400,9 @@
   flex-direction: column;
   gap: 4px;
   font-size: 0.88rem;
-  color: var(--color-silver);
+  color: var(--color-text-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .addrTitleRow {
@@ -350,15 +414,18 @@
 
 .addrText strong,
 .addressInfo strong {
-  color: var(--color-white);
+  color: var(--color-text-primary);
 }
 
 .defaultPill,
 .defaultBadge {
   font-size: 0.68rem;
-  color: var(--color-platinum);
-  background: var(--color-charcoal);
-  border: 1px solid var(--color-border);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  background: var(--color-obsidian);
+  border: 1px solid var(--color-obsidian);
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   width: fit-content;
@@ -368,20 +435,26 @@
 .deleteAddrBtn {
   background: transparent;
   border: none;
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   cursor: pointer;
-  padding: 6px;
+  padding: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
   transition: color var(--transition-fast);
   flex-shrink: 0;
 }
 
 .delAddrBtn:hover,
 .deleteAddrBtn:hover {
-  color: #e06c75;
+  color: #c81e1e;
 }
 
 .noAddresses {
-  color: var(--color-muted);
+  color: var(--color-text-secondary);
   font-size: 0.88rem;
   font-style: italic;
   margin: 0;
@@ -404,19 +477,27 @@
     padding: 24px 18px;
   }
 
+  .form input,
+  .formGroup input,
+  .formRow3 input {
+    font-size: 16px;
+  }
+
   .formRow3 {
     grid-template-columns: 1fr;
+    gap: 14px;
   }
 
   .formBtns {
     flex-direction: column;
     width: 100%;
-    gap: 8px;
+    gap: 10px;
   }
 
   .saveBtn,
   .cancelBtn {
     width: 100%;
+    align-self: stretch;
     text-align: center;
     box-sizing: border-box;
   }

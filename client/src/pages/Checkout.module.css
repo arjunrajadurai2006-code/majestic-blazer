@@ -427,7 +427,7 @@
   align-items: center;
   gap: 5px;
   font-size: 0.72rem;
-  color: #B38E46;
+  color: #4A4A4A;
   font-weight: 500;
   text-transform: none;
   letter-spacing: normal;
@@ -437,7 +437,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  border: 1.5px solid #B38E46;
+  border: 1.5px solid #4A4A4A;
   border-top-color: transparent;
   animation: spin 0.7s linear infinite;
   display: inline-block;
@@ -857,6 +857,28 @@
   font-weight: 700;
   color: #111111 !important;
   font-size: 0.82rem !important;
+}
+
+.miniTotals {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #E5E5E5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.miniRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 0.9rem;
+  color: #525252;
+}
+
+.miniRow strong {
+  color: #111111;
+  font-size: 1.05rem;
 }
 
 .trustBadges {

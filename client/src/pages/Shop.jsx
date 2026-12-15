@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X, RotateCcw } from 'lucide-react';
 import ProductCard from '../components/common/ProductCard';
@@ -30,6 +30,7 @@ export default function Shop() {
   const [loading, setLoading] = useState(true);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
+  const filterToggleBtnRef = useRef(null);
 
   // Filter states derived from search params
   const currentCategory = searchParams.get('category') || '';
@@ -61,7 +62,10 @@ export default function Shop() {
     document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') setMobileFilterOpen(false);
+      if (e.key === 'Escape') {
+        setMobileFilterOpen(false);
+        requestAnimationFrame(() => filterToggleBtnRef.current?.focus());
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
 
@@ -180,12 +184,13 @@ export default function Shop() {
         {/* Mobile Filter Toggle */}
         <div className={styles.mobileBar}>
           <button
+            ref={filterToggleBtnRef}
             type="button"
             className={styles.filterToggleBtn}
             aria-expanded={mobileFilterOpen}
             onClick={() => setMobileFilterOpen((v) => !v)}
           >
-            <SlidersHorizontal size={18} />
+            <SlidersHorizontal size={18} aria-hidden="true" />
             <span>Filters {hasActiveFilters && '• Active'}</span>
           </button>
 
@@ -206,13 +211,18 @@ export default function Shop() {
 
         <div className={styles.layout}>
           {/* Filter Sidebar */}
-          <aside className={`${styles.sidebar} ${mobileFilterOpen ? styles.mobileOpen : ''}`}>
+          <aside
+            className={`${styles.sidebar} ${mobileFilterOpen ? styles.mobileOpen : ''}`}
+            role={mobileFilterOpen ? 'dialog' : undefined}
+            aria-modal={mobileFilterOpen ? 'true' : undefined}
+            aria-label="Product filters"
+          >
             <div className={styles.sidebarHeader}>
               <h3>Filters</h3>
               <div className={styles.sidebarHeaderActions}>
                 {hasActiveFilters && (
                   <button type="button" onClick={clearAllFilters} className={styles.clearBtn}>
-                    <RotateCcw size={14} />
+                    <RotateCcw size={14} aria-hidden="true" />
                     <span>Reset</span>
                   </button>
                 )}
@@ -220,9 +230,12 @@ export default function Shop() {
                   type="button"
                   className={styles.closeMobileBtn}
                   aria-label="Close filters"
-                  onClick={() => setMobileFilterOpen(false)}
+                  onClick={() => {
+                    setMobileFilterOpen(false);
+                    requestAnimationFrame(() => filterToggleBtnRef.current?.focus());
+                  }}
                 >
-                  <X size={20} />
+                  <X size={20} aria-hidden="true" />
                 </button>
               </div>
             </div>

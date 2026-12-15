@@ -77,10 +77,10 @@
 
 .wishlistBtn {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 36px;
-  height: 36px;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(8px);
@@ -139,6 +139,7 @@
   backdrop-filter: blur(8px);
   border: 1px solid #080808;
   color: #FFFFFF;
+  min-height: 44px;
   padding: 10px;
   display: flex;
   align-items: center;
@@ -155,7 +156,8 @@
   border-radius: var(--radius-sm);
 }
 
-.card:hover .quickViewBtn {
+.card:hover .quickViewBtn,
+.card:focus-within .quickViewBtn {
   opacity: 1;
   transform: translateY(0);
 }
@@ -257,6 +259,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 44px;
   font-size: 0.74rem;
   font-weight: 600;
   color: #111111;

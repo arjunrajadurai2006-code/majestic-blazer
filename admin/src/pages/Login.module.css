@@ -37,16 +37,22 @@
 }
 
 .logoWrap {
-  margin-bottom: 12px;
-  display: flex;
+  margin: 0 auto 12px;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  background: #080808;
+  padding: 8px 16px;
+  border-radius: 3px;
+  border: 1px solid #1f1f1f;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .logo {
-  height: 52px;
+  height: 44px;
   width: auto;
   display: block;
-  border-radius: 2px;
+  object-fit: contain;
 }
 
 .eyebrow {

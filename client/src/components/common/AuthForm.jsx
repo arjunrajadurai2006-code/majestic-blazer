@@ -260,7 +260,7 @@ export default function AuthForm({ mode = 'login' }) {
       <div className={styles.formCard}>
         {/* Brand Header */}
         <div className={styles.brandHeader}>
-          <Logo height={42} variant="bare" />
+          <Logo height={42} variant="header" />
           <span className={styles.tagline}>{brandTagline}</span>
         </div>
 

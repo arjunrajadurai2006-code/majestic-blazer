@@ -279,7 +279,8 @@ export const createSale = asyncHandler(async (req, res) => {
       }
 
       const unitPrice = Number(variant.sale_price);
-      subtotal += unitPrice * item.quantity;
+      const lineTotal = Number((unitPrice * item.quantity).toFixed(2));
+      subtotal += lineTotal;
       validatedItems.push({
         productId: variant.product_id,
         variantId: variant.id,
@@ -292,6 +293,9 @@ export const createSale = asyncHandler(async (req, res) => {
         material: variant.product_material || null,
         quantity: item.quantity,
         unitPrice,
+        discountAmount: 0,
+        taxAmount: 0,
+        lineTotal,
       });
     }
     subtotal = Math.round(subtotal * 100) / 100;
@@ -368,8 +372,9 @@ export const createSale = asyncHandler(async (req, res) => {
       await client.query(
         `INSERT INTO order_items (
            order_id, product_id, variant_id, quantity, unit_price,
-           product_name, product_slug, product_image_url, sku, size, color, material
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+           product_name, product_slug, product_image_url, sku, size, color, material,
+           image_url, discount_amount, tax_amount, line_total
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
         [
           order.id,
           item.productId,
@@ -383,6 +388,10 @@ export const createSale = asyncHandler(async (req, res) => {
           item.size,
           item.color,
           item.material,
+          item.productImageUrl,
+          item.discountAmount,
+          item.taxAmount,
+          item.lineTotal,
         ]
       );
     }

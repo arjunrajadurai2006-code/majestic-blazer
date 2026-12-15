@@ -349,46 +349,104 @@ export const updateStatus = async (id, isActive) => {
   return rows[0] ? rows[0].id : null;
 };
 
-export const remove = async (id) => {
+/**
+ * Permanently deletes a product while preserving all historical order items,
+ * invoices, and payment records via immutable order-item snapshots and NULL links.
+ */
+export const remove = async (id, { actorId = null, reqIp = null } = {}) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     const { rows: existing } = await client.query(
-      'SELECT id, name, slug, color, material FROM products WHERE id = $1 FOR UPDATE',
+      'SELECT id, name, slug, category_id, color, material FROM products WHERE id = $1 FOR UPDATE',
       [id]
     );
     if (!existing.length) {
       await client.query('ROLLBACK');
       return null;
     }
-    const prod = existing[0];
+    const product = existing[0];
 
-    // Ensure all historical order_items referencing this product have complete snapshots before deletion
+    // Preserve immutable historical snapshot fields on any referencing order_items before deletion
     await client.query(
       `UPDATE order_items oi
        SET
-         product_name = COALESCE(oi.product_name, $2),
-         product_slug = COALESCE(oi.product_slug, $3),
-         product_image_url = COALESCE(
-           oi.product_image_url,
-           (SELECT url FROM product_images img WHERE img.product_id = $1 ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
-         ),
-         sku = COALESCE(oi.sku, (SELECT pv.sku FROM product_variants pv WHERE pv.id = oi.variant_id)),
-         size = COALESCE(oi.size, (SELECT pv.size FROM product_variants pv WHERE pv.id = oi.variant_id)),
-         color = COALESCE(oi.color, $4),
-         material = COALESCE(oi.material, $5),
+         product_name = COALESCE(oi.product_name, src.product_name),
+         product_slug = COALESCE(oi.product_slug, src.product_slug),
+         sku = COALESCE(oi.sku, src.sku),
+         size = COALESCE(oi.size, src.size),
+         color = COALESCE(oi.color, src.color),
+         material = COALESCE(oi.material, src.material),
+         image_url = COALESCE(oi.image_url, oi.product_image_url, src.image_url),
+         product_image_url = COALESCE(oi.product_image_url, oi.image_url, src.image_url),
+         line_total = COALESCE(oi.line_total, ROUND(oi.quantity * oi.unit_price, 2)),
          product_id = NULL,
          variant_id = NULL
-       WHERE oi.product_id = $1`,
-      [id, prod.name, prod.slug, prod.color, prod.material]
+       FROM (
+         SELECT
+           oi2.id AS order_item_id,
+           p.name AS product_name,
+           p.slug AS product_slug,
+           p.color,
+           p.material,
+           pv.sku,
+           pv.size,
+           (
+             SELECT img.url
+             FROM product_images img
+             WHERE img.product_id = p.id
+             ORDER BY img.is_primary DESC, img.sort_order ASC
+             LIMIT 1
+           ) AS image_url
+         FROM order_items oi2
+         LEFT JOIN product_variants pv ON pv.id = oi2.variant_id
+         JOIN products p ON p.id = $1
+         WHERE oi2.product_id = p.id OR pv.product_id = p.id
+       ) AS src
+       WHERE oi.id = src.order_item_id`,
+      [product.id]
     );
 
-    const { rowCount } = await client.query('DELETE FROM products WHERE id = $1', [id]);
+    const { rows: deletedRows } = await client.query(
+      'DELETE FROM products WHERE id = $1 RETURNING id, name, slug, category_id',
+      [product.id]
+    );
+    if (!deletedRows.length) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details, ip_address, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+      [
+        actorId,
+        'PRODUCT_DELETED',
+        'products',
+        String(product.id),
+        JSON.stringify({
+          productId: product.id,
+          name: product.name,
+          slug: product.slug,
+          categoryId: product.category_id,
+        }),
+        reqIp,
+      ]
+    );
+
     await client.query('COMMIT');
-    return rowCount > 0 ? { removed: true, archived: false } : null;
+    return {
+      removed: true,
+      deleted: true,
+      archived: false,
+      id: deletedRows[0].id,
+      name: deletedRows[0].name,
+      slug: deletedRows[0].slug,
+      categoryId: deletedRows[0].category_id,
+    };
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     throw err;
   } finally {
     client.release();

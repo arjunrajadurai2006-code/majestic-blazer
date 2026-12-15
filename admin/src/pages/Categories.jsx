@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, FolderTree } from 'lucide-react';
 import { api } from '../services/api';
+import ConfirmModal from '../components/ConfirmModal';
 import styles from '../styles/adminShared.module.css';
 
 export default function Categories() {
@@ -14,9 +15,10 @@ export default function Categories() {
   const [editingCategory, setEditingCategory] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [busyId, setBusyId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   // Reassign & Delete Modal State
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [reassignTarget, setReassignTarget] = useState(null);
   const [reassignToId, setReassignToId] = useState('');
   const [deleting, setDeleting] = useState(false);
 
@@ -135,7 +137,7 @@ export default function Categories() {
     }
   };
 
-  const handleDelete = async (category) => {
+  const handleDelete = (category) => {
     if (busyId === category.id || deleting) return;
     const totalCount = Number(category.total_products_count ?? category.products_count ?? 0);
 
@@ -147,39 +149,46 @@ export default function Categories() {
       }
       setError('');
       setSuccess('');
-      setDeleteTarget(category);
+      setReassignTarget(category);
       setReassignToId(String(otherCategories[0].id));
       return;
     }
 
-    if (!window.confirm(`Are you sure you want to delete category "${category.name}"?`)) return;
+    setDeleteTarget({ id: category.id, name: category.name });
+  };
 
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
     try {
-      setBusyId(category.id);
+      setDeleting(true);
+      setBusyId(deleteTarget.id);
       setError('');
       setSuccess('');
-      const res = await api.delete(`/categories/${category.id}`);
+      const res = await api.delete(`/categories/${deleteTarget.id}`);
       setSuccess(res?.message || 'Category removed');
+      setDeleteTarget(null);
       await loadCategories();
     } catch (err) {
       setError(err.message || 'Failed to delete category');
+      setDeleteTarget(null);
     } finally {
+      setDeleting(false);
       setBusyId(null);
     }
   };
 
   const handleConfirmReassignDelete = async (e) => {
     e.preventDefault();
-    if (!deleteTarget || !reassignToId || deleting) return;
+    if (!reassignTarget || !reassignToId || deleting) return;
     try {
       setDeleting(true);
-      setBusyId(deleteTarget.id);
+      setBusyId(reassignTarget.id);
       setError('');
       setSuccess('');
-      const res = await api.delete(`/categories/${deleteTarget.id}`, {
+      const res = await api.delete(`/categories/${reassignTarget.id}`, {
         body: { reassignToCategoryId: Number(reassignToId) },
       });
-      setDeleteTarget(null);
+      setReassignTarget(null);
       setReassignToId('');
       setSuccess(res?.message || 'Category deleted and products reassigned');
       await loadCategories();
@@ -228,7 +237,7 @@ export default function Categories() {
                   <td style={{ width: '60px', color: '#666666' }}>{c.sort_order}</td>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <FolderTree size={16} color="#b99a58" />
+                      <FolderTree size={16} color="#4A4A4A" />
                       <strong style={{ color: '#111111' }}>{c.name}</strong>
                     </div>
                   </td>
@@ -238,7 +247,10 @@ export default function Categories() {
                   </td>
                   <td>
                     <span className={`${styles.badge} ${styles.badgeDefault}`}>
-                      {c.total_products_count ?? c.products_count ?? 0} Blazers
+                      {c.products_count || 0} Blazers
+                      {Number(c.total_products_count) > Number(c.products_count || 0)
+                        ? ` (${c.total_products_count} total)`
+                        : ''}
                     </span>
                   </td>
                   <td>
@@ -267,7 +279,12 @@ export default function Categories() {
                       <button className={styles.btnSecondary} onClick={() => openEditModal(c)} disabled={busyId === c.id} title="Edit Category">
                         <Edit2 size={14} />
                       </button>
-                      <button className={styles.btnDanger} onClick={() => handleDelete(c)} disabled={busyId === c.id} title="Delete Category">
+                      <button
+                        className={styles.btnDanger}
+                        onClick={() => handleDelete(c)}
+                        disabled={busyId === c.id}
+                        title="Delete Category"
+                      >
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -286,20 +303,20 @@ export default function Categories() {
       </div>
 
       {/* Reassign & Delete Category Modal */}
-      {deleteTarget && (
+      {reassignTarget && (
         <div className={styles.modalBackdrop}>
           <div className={styles.modalContent}>
             <div className={styles.modalHeader}>
               <h2>Reassign Products Before Deleting</h2>
-              <button className={styles.closeBtn} onClick={() => !deleting && setDeleteTarget(null)}>×</button>
+              <button className={styles.closeBtn} onClick={() => !deleting && setReassignTarget(null)}>×</button>
             </div>
 
             <form onSubmit={handleConfirmReassignDelete}>
               <p style={{ marginBottom: '1rem', color: '#444444', lineHeight: 1.5 }}>
-                Category <strong>{deleteTarget.name}</strong> currently has{' '}
-                <strong>{deleteTarget.total_products_count ?? deleteTarget.products_count ?? 0}</strong>{' '}
+                Category <strong>{reassignTarget.name}</strong> currently has{' '}
+                <strong>{reassignTarget.total_products_count ?? reassignTarget.products_count ?? 0}</strong>{' '}
                 associated product(s). Select another category to safely move those products before deleting{' '}
-                <strong>{deleteTarget.name}</strong>. No products or orders will be deleted.
+                <strong>{reassignTarget.name}</strong>. No products or orders will be deleted.
               </p>
 
               <div className={styles.formGroup}>
@@ -311,7 +328,7 @@ export default function Categories() {
                   onChange={(e) => setReassignToId(e.target.value)}
                 >
                   {categories
-                    .filter(c => c.id !== deleteTarget.id)
+                    .filter(c => c.id !== reassignTarget.id)
                     .map(c => (
                       <option key={c.id} value={c.id}>
                         {c.name}{!c.is_active ? ' (Hidden)' : ''}
@@ -321,7 +338,7 @@ export default function Categories() {
               </div>
 
               <div className={styles.modalFooter}>
-                <button type="button" className={styles.btnSecondary} onClick={() => setDeleteTarget(null)} disabled={deleting}>
+                <button type="button" className={styles.btnSecondary} onClick={() => setReassignTarget(null)} disabled={deleting}>
                   Cancel
                 </button>
                 <button type="submit" className={styles.btnDanger} disabled={deleting || !reassignToId}>
@@ -414,6 +431,18 @@ export default function Categories() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Category"
+        message={`Are you sure you want to delete category "${deleteTarget?.name || ''}"?`}
+        confirmLabel={deleting ? 'Deleting...' : 'Delete Category'}
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

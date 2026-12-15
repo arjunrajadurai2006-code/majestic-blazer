@@ -1,4 +1,25 @@
 import { body, query } from 'express-validator';
+import { AppError } from '../utils/AppError.js';
+
+const validatePositiveIntId = (entityLabel) => (req, res, next) => {
+  const { id } = req.params;
+  if (id === undefined || id === null || typeof id !== 'string') {
+    return next(new AppError(`Invalid ${entityLabel} ID. ID must be a positive integer.`, 400));
+  }
+  const trimmed = id.trim();
+  if (!/^[1-9]\d*$/.test(trimmed)) {
+    return next(new AppError(`Invalid ${entityLabel} ID. ID must be a positive integer.`, 400));
+  }
+  const numId = Number(trimmed);
+  if (!Number.isSafeInteger(numId) || numId > 2147483647) {
+    return next(new AppError(`Invalid ${entityLabel} ID. ID exceeds maximum allowable range.`, 400));
+  }
+  req.params.id = String(numId);
+  return next();
+};
+
+export const validateProductId = validatePositiveIntId('product');
+export const validateCategoryId = validatePositiveIntId('category');
 
 const slug = body('slug').trim().toLowerCase().matches(/^[a-z0-9]+(-[a-z0-9]+)*$/).withMessage('Slug may contain lowercase letters, numbers and hyphens');
 const money = (field) => body(field).optional({ values: 'null' }).isFloat({ min: 0 }).toFloat().withMessage(`${field} must be 0 or more`);

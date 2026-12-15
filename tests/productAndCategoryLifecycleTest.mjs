@@ -28,7 +28,7 @@ test('Backend Product CRUD: permanent deletion with order snapshot preservation 
   assert.doesNotMatch(productModel, /archived:\s*true/);
 
   assert.match(productController, /export\s+const\s+updateStatus\s*=/);
-  assert.match(productRoutes, /router\.patch\(['"]\/:id\/status['"],\s*authenticate,\s*authorize\(['"]admin['"]\),\s*ctrl\.updateStatus\)/);
+  assert.match(productRoutes, /router\.patch\(['"]\/:id\/status['"],\s*authenticate,\s*authorize\(['"]admin['"]\),\s*(?:validateProductId,\s*)?ctrl\.updateStatus\)/);
 });
 
 test('Backend Category management: status toggle, total product count, and safe reassignment on delete', () => {
@@ -44,7 +44,7 @@ test('Backend Category management: status toggle, total product count, and safe 
 
   assert.match(categoryController, /export\s+const\s+updateStatus\s*=/);
   assert.match(categoryController, /reassignToCategoryId/);
-  assert.match(categoryRoutes, /router\.patch\(['"]\/:id\/status['"],\s*authenticate,\s*authorize\(['"]admin['"]\),\s*ctrl\.updateStatus\)/);
+  assert.match(categoryRoutes, /router\.patch\(['"]\/:id\/status['"],\s*authenticate,\s*authorize\(['"]admin['"]\),\s*(?:validateCategoryId,\s*)?ctrl\.updateStatus\)/);
 });
 
 test('Order & POS models preserve and read historical snapshots via LEFT JOIN', () => {

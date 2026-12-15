@@ -172,74 +172,100 @@ CREATE TABLE IF NOT EXISTS order_items (
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   product_id INTEGER NULL REFERENCES products(id) ON DELETE SET NULL,
   variant_id INTEGER NULL REFERENCES product_variants(id) ON DELETE SET NULL,
+  product_name VARCHAR(200) NULL,
+  product_slug VARCHAR(200) NULL,
+  product_image_url VARCHAR(500) NULL,
+  sku VARCHAR(80) NULL,
+  size VARCHAR(20) NULL,
+  color VARCHAR(80) NULL,
+  material VARCHAR(120) NULL,
+  image_url VARCHAR(500) NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   unit_price NUMERIC(10,2) NOT NULL,
-  product_name VARCHAR(200),
-  product_slug VARCHAR(200),
-  product_image_url VARCHAR(500),
-  sku VARCHAR(80),
-  size VARCHAR(20),
-  color VARCHAR(80),
-  material VARCHAR(120)
+  discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  tax_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  line_total NUMERIC(10,2) NULL
 );
 
--- Migration: ensure order_items preserves product snapshots and allows product deletion (ON DELETE SET NULL)
-ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_name VARCHAR(200);
-ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_slug VARCHAR(200);
-ALTER TABLE order_items ADD COLUMN IF NOT EXISTS product_image_url VARCHAR(500);
-ALTER TABLE order_items ADD COLUMN IF NOT EXISTS sku VARCHAR(80);
-ALTER TABLE order_items ADD COLUMN IF NOT EXISTS size VARCHAR(20);
-ALTER TABLE order_items ADD COLUMN IF NOT EXISTS color VARCHAR(80);
-ALTER TABLE order_items ADD COLUMN IF NOT EXISTS material VARCHAR(120);
+ALTER TABLE order_items
+  ADD COLUMN IF NOT EXISTS product_name VARCHAR(200) NULL,
+  ADD COLUMN IF NOT EXISTS product_slug VARCHAR(200) NULL,
+  ADD COLUMN IF NOT EXISTS product_image_url VARCHAR(500) NULL,
+  ADD COLUMN IF NOT EXISTS sku VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS size VARCHAR(20) NULL,
+  ADD COLUMN IF NOT EXISTS color VARCHAR(80) NULL,
+  ADD COLUMN IF NOT EXISTS material VARCHAR(120) NULL,
+  ADD COLUMN IF NOT EXISTS image_url VARCHAR(500) NULL,
+  ADD COLUMN IF NOT EXISTS discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS line_total NUMERIC(10,2) NULL;
+
+UPDATE order_items oi
+SET
+  product_name = COALESCE(oi.product_name, src.product_name),
+  product_slug = COALESCE(oi.product_slug, src.product_slug),
+  sku = COALESCE(oi.sku, src.sku),
+  size = COALESCE(oi.size, src.size),
+  color = COALESCE(oi.color, src.color),
+  material = COALESCE(oi.material, src.material),
+  image_url = COALESCE(oi.image_url, oi.product_image_url, src.image_url),
+  product_image_url = COALESCE(oi.product_image_url, oi.image_url, src.image_url),
+  line_total = COALESCE(oi.line_total, ROUND(oi.quantity * oi.unit_price, 2))
+FROM (
+  SELECT
+    oi2.id AS order_item_id,
+    p.name AS product_name,
+    p.slug AS product_slug,
+    p.color,
+    p.material,
+    pv.sku,
+    pv.size,
+    (
+      SELECT img.url
+      FROM product_images img
+      WHERE img.product_id = p.id
+      ORDER BY img.is_primary DESC, img.sort_order ASC
+      LIMIT 1
+    ) AS image_url
+  FROM order_items oi2
+  LEFT JOIN product_variants pv ON pv.id = oi2.variant_id
+  JOIN products p ON p.id = COALESCE(oi2.product_id, pv.product_id)
+) AS src
+WHERE oi.id = src.order_item_id
+  AND (oi.product_name IS NULL OR oi.line_total IS NULL OR oi.image_url IS NULL OR oi.product_image_url IS NULL);
+
+UPDATE order_items
+SET
+  image_url = COALESCE(image_url, product_image_url),
+  product_image_url = COALESCE(product_image_url, image_url),
+  line_total = COALESCE(line_total, ROUND(quantity * unit_price, 2))
+WHERE image_url IS DISTINCT FROM COALESCE(image_url, product_image_url)
+   OR product_image_url IS DISTINCT FROM COALESCE(product_image_url, image_url)
+   OR line_total IS NULL;
 
 DO $$
 DECLARE
-  fk_name TEXT;
+  fk_record RECORD;
 BEGIN
-  IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_name = 'order_items' AND column_name = 'product_id' AND is_nullable = 'NO'
-  ) THEN
+  FOR fk_record IN
+    SELECT con.conname
+    FROM pg_constraint con
+    JOIN pg_class rel ON rel.oid = con.conrelid
+    JOIN pg_namespace nsp ON nsp.oid = rel.relnamespace
+    JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = ANY(con.conkey)
+    WHERE nsp.nspname = current_schema()
+      AND rel.relname = 'order_items'
+      AND con.contype = 'f'
+      AND att.attname = 'product_id'
+      AND (con.confdeltype <> 'n' OR att.attnotnull)
+  LOOP
+    EXECUTE format('ALTER TABLE order_items DROP CONSTRAINT %I', fk_record.conname);
     ALTER TABLE order_items ALTER COLUMN product_id DROP NOT NULL;
-  END IF;
-
-  SELECT tc.constraint_name INTO fk_name
-  FROM information_schema.table_constraints tc
-  JOIN information_schema.key_column_usage kcu
-    ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
-  JOIN information_schema.referential_constraints rc
-    ON tc.constraint_name = rc.constraint_name AND tc.table_schema = rc.constraint_schema
-  WHERE tc.table_name = 'order_items'
-    AND tc.constraint_type = 'FOREIGN KEY'
-    AND kcu.column_name = 'product_id'
-    AND rc.delete_rule <> 'SET NULL'
-  LIMIT 1;
-
-  IF fk_name IS NOT NULL THEN
-    EXECUTE format('ALTER TABLE order_items DROP CONSTRAINT %I', fk_name);
     ALTER TABLE order_items
       ADD CONSTRAINT order_items_product_id_fkey
       FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
-  END IF;
+  END LOOP;
 END $$;
-
--- Backfill snapshot fields for existing order_items rows
-UPDATE order_items oi
-SET
-  product_name = COALESCE(oi.product_name, p.name),
-  product_slug = COALESCE(oi.product_slug, p.slug),
-  product_image_url = COALESCE(
-    oi.product_image_url,
-    (SELECT url FROM product_images img WHERE img.product_id = p.id ORDER BY img.is_primary DESC, img.sort_order ASC LIMIT 1)
-  ),
-  sku = COALESCE(oi.sku, pv.sku),
-  size = COALESCE(oi.size, pv.size),
-  color = COALESCE(oi.color, p.color),
-  material = COALESCE(oi.material, p.material)
-FROM products p
-LEFT JOIN product_variants pv ON pv.id = oi.variant_id
-WHERE oi.product_id = p.id
-  AND (oi.product_name IS NULL OR oi.sku IS NULL OR oi.size IS NULL);
 
 CREATE TABLE IF NOT EXISTS payments (
   id SERIAL PRIMARY KEY,

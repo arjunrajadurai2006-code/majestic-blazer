@@ -35,6 +35,9 @@ screenshot-*.png
 server/uploads/*
 !server/uploads/.gitkeep
 
+# Database backups (never commit database dumps)
+database/backups/
+
 # Cloudflare local development files
 .wrangler/
 **/.wrangler/

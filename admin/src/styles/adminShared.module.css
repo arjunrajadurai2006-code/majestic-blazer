@@ -548,6 +548,16 @@
   }
 }
 
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner {
+  animation: spin 0.9s linear infinite;
+}
+
 @media (max-width: 480px) {
   .pageHeader h1 {
     font-size: 1.45rem;
@@ -576,6 +586,10 @@
   .table td {
     padding: 0.65rem 0.75rem;
     font-size: 0.8rem;
+  }
+
+  .modalContent {
+    padding: var(--space-3);
   }
 
   .modalFooter {

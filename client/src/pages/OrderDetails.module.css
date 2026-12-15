@@ -600,6 +600,16 @@
   color: #92400e;
 }
 
+.paymentStatusBadge.refunded {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.paymentStatusBadge.failed {
+  background: #fef2f2;
+  color: #991b1b;
+}
+
 .txRef {
   font-family: monospace;
   font-size: 0.76rem;
