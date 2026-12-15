@@ -2,14 +2,5 @@ User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /api/
-Disallow: /cart
-Disallow: /wishlist
-Disallow: /checkout
-Disallow: /profile
-Disallow: /orders
-Disallow: /login
-Disallow: /register
-Disallow: /access
-Disallow: /account-access
 
-Sitemap: https://majestic-blazer-id.vercel.app/sitemap.xml
+Sitemap: https://www.majesticblazer.in/sitemap.xml

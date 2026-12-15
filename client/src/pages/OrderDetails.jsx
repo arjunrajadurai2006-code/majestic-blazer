@@ -22,6 +22,7 @@ import { api } from '../services/api';
 import { resolveMediaUrl } from '../utils/responsiveImage';
 import { useToast } from '../context/ToastContext';
 import DownloadInvoiceButton from '../components/common/DownloadInvoiceButton';
+import { useDocumentSeo } from '../utils/seo';
 import styles from './OrderDetails.module.css';
 
 const DEFAULT_IMAGE = '/assets/products/imperial-navy-velvet-front.webp';
@@ -38,6 +39,12 @@ export default function OrderDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { success, error: toastError } = useToast();
+
+  useDocumentSeo({
+    title: 'Order Details | MAJESTIC BLAZER',
+    path: id ? `/orders/${id}` : '/orders',
+    noindex: true,
+  });
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);

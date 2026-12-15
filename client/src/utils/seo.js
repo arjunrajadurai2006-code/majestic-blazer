@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-export const SITE_URL = 'https://majestic-blazer-id.vercel.app';
+export const SITE_URL = 'https://www.majesticblazer.in';
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/assets/hero/luxury-menswear-hero.webp`;
 
 function setMeta(attrName, attrValue, content) {

@@ -6,16 +6,16 @@ Majestic Blazer is a premier menswear boutique located on Sathy Road, Kurumbampa
 
 ## Public Storefront Pages
 
-- [Home](https://majestic-blazer-id.vercel.app/): Flagship showcase, featured blazers, and Coimbatore atelier overview.
-- [Shop Blazers](https://majestic-blazer-id.vercel.app/shop): Full public catalog with filters for category, chest size, shade, and price.
-- [Wedding & Partywear](https://majestic-blazer-id.vercel.app/shop?category=wedding-partywear): Velvet blazers and embroidered bandhgalas.
-- [Tuxedos & Black Tie](https://majestic-blazer-id.vercel.app/shop?category=tuxedos-black-tie): Satin shawl-collar evening wear and tuxedos.
-- [Formal & Corporate](https://majestic-blazer-id.vercel.app/shop?category=formal-blazers): Worsted wool and double-breasted boardroom blazers.
-- [Casual & Smart](https://majestic-blazer-id.vercel.app/shop?category=casual-smart): Unstructured linen and tailored weekend blazers.
-- [Boutique & Contact](https://majestic-blazer-id.vercel.app/contact): Private fitting appointments, store hours, and location details.
+- [Home](https://www.majesticblazer.in/): Flagship showcase, featured blazers, and Coimbatore atelier overview.
+- [Shop Blazers](https://www.majesticblazer.in/shop): Full public catalog with filters for category, chest size, shade, and price.
+- [Wedding & Partywear](https://www.majesticblazer.in/shop?category=wedding-partywear): Velvet blazers and embroidered bandhgalas.
+- [Tuxedos & Black Tie](https://www.majesticblazer.in/shop?category=tuxedos-black-tie): Satin shawl-collar evening wear and tuxedos.
+- [Formal & Corporate](https://www.majesticblazer.in/shop?category=formal-blazers): Worsted wool and double-breasted boardroom blazers.
+- [Casual & Smart](https://www.majesticblazer.in/shop?category=casual-smart): Unstructured linen and tailored weekend blazers.
+- [Boutique & Contact](https://www.majesticblazer.in/contact): Private fitting appointments, store hours, and location details.
 
 ## Policies & Machine-Readable Catalog
 
-- [AI Product Catalog (JSON)](https://majestic-blazer-id.vercel.app/ai-catalog.json): Structured public catalog metadata.
-- [Privacy Policy](https://majestic-blazer-id.vercel.app/privacy-policy): Customer data privacy commitments.
-- [Terms & Conditions](https://majestic-blazer-id.vercel.app/terms-and-conditions): Garment care, delivery, and alterations terms.
+- [AI Product Catalog (JSON)](https://www.majesticblazer.in/ai-catalog.json): Structured public catalog metadata.
+- [Privacy Policy](https://www.majesticblazer.in/privacy-policy): Customer data privacy commitments.
+- [Terms & Conditions](https://www.majesticblazer.in/terms-and-conditions): Garment care, delivery, and alterations terms.
