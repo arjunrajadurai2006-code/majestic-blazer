@@ -191,6 +191,10 @@ export const createSale = asyncHandler(async (req, res) => {
   const cleanRequestId = String(clientRequestId || '').trim().slice(0, 100);
   const cleanNotes = String(notes || '').trim().slice(0, 400);
 
+  if (paymentMethod === 'UPI' && paymentStatus === 'paid' && cleanRef.length < 4) {
+    throw new AppError('A valid UPI transaction / reference ID (at least 4 characters) is required to confirm a paid UPI sale', 400);
+  }
+
   // Merge duplicate variantIds in payload so stock checks sum cleanly
   const mergedMap = new Map();
   for (const rawItem of items) {
@@ -303,7 +307,7 @@ export const createSale = asyncHandler(async (req, res) => {
         'UPDATE coupons SET times_used = times_used + 1 WHERE UPPER(code) = $1',
         [appliedCoupon.toUpperCase()]
       );
-    } else if (Number(manualDiscount) > 0) {
+    } else if (manualDiscount !== undefined && manualDiscount !== null && String(manualDiscount).trim() !== '' && Number(manualDiscount) !== 0) {
       const parsedDisc = Number(manualDiscount);
       if (Number.isNaN(parsedDisc) || parsedDisc < 0 || parsedDisc > subtotal) {
         throw new AppError('Discount must be between 0 and the sale subtotal', 400);
@@ -311,15 +315,21 @@ export const createSale = asyncHandler(async (req, res) => {
       discount = Math.round(parsedDisc * 100) / 100;
     }
 
-    // 4. Compute GST from stored settings.tax_percentage
+    // 4. Compute GST from stored store_settings.tax_percentage
     const { rows: taxRows } = await client.query(
-      "SELECT value FROM settings WHERE key = 'tax_percentage' LIMIT 1"
+      `SELECT COALESCE(
+         (SELECT value FROM store_settings WHERE key = 'tax_percentage' LIMIT 1),
+         '0'
+       ) AS value`
     );
     const taxRate = Math.max(0, Number(taxRows[0]?.value || 0) || 0);
     const taxableAmount = Math.max(0, subtotal - discount);
     const tax = Math.round(((taxableAmount * taxRate) / 100) * 100) / 100;
     const shipping = 0;
     const total = Math.max(0, Math.round((taxableAmount + tax) * 100) / 100);
+    if (!Number.isFinite(total) || total <= 0) {
+      throw new AppError('POS sale payable total must be greater than zero', 400);
+    }
 
     // 5. Insert POS order (delivery_type = 'pos', MB-POS-* order number)
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
@@ -519,7 +529,7 @@ export const listSales = asyncHandler(async (req, res) => {
      ) inv ON true
      WHERE (o.delivery_type = 'pos' OR o.order_number LIKE 'MB-POS-%')
      ${searchSql}
-     ORDER BY o.created_at DESC
+     ORDER BY o.created_at DESC, o.id DESC
      LIMIT $${params.length}`,
     params
   );

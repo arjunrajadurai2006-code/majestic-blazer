@@ -49,6 +49,7 @@ export default function PosSales() {
 
   // Cart & pricing state
   const [cart, setCart] = useState([]);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [manualDiscount, setManualDiscount] = useState('');
@@ -215,9 +216,9 @@ export default function PosSales() {
     }
   };
 
-  const addToCart = (product) => {
+  const addToCart = (product, explicitVariantId = null) => {
     setError('');
-    const variantId = selectedSizes[product.id];
+    const variantId = explicitVariantId || selectedSizes[product.id];
     const variant = (product.variants || []).find((v) => v.id === variantId);
     if (!variant) {
       setError('Please select a blazer size first.');
@@ -243,6 +244,7 @@ export default function PosSales() {
           productId: product.id,
           variantId: variant.id,
           name: product.name,
+          imageUrl: product.image_url || FALLBACK_IMG,
           sku: variant.sku,
           size: variant.size,
           unitPrice: Number(product.sale_price),
@@ -251,6 +253,41 @@ export default function PosSales() {
         },
       ];
     });
+  };
+
+  const handleProductDragStart = (e, product) => {
+    const variantId = selectedSizes[product.id];
+    e.dataTransfer.setData(
+      'application/json',
+      JSON.stringify({ productId: product.id, variantId })
+    );
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+
+  const handleDropZoneDragOver = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (!isDragOver) setIsDragOver(true);
+  };
+
+  const handleDropZoneDragLeave = () => {
+    setIsDragOver(false);
+  };
+
+  const handleDropZoneDrop = (e) => {
+    e.preventDefault();
+    setIsDragOver(false);
+    try {
+      const raw = e.dataTransfer.getData('application/json');
+      if (!raw) return;
+      const { productId, variantId } = JSON.parse(raw);
+      const product = products.find((p) => p.id === productId);
+      if (product) {
+        addToCart(product, variantId);
+      }
+    } catch {
+      // Ignore invalid drop payload
+    }
   };
 
   const updateCartQty = (variantId, delta) => {
@@ -314,8 +351,21 @@ export default function PosSales() {
       setError('Please select or register a customer before completing the sale.');
       return;
     }
-    if (!cart.length) {
+    if (!cart.length || subtotal <= 0) {
       setError('Please add at least one product to the sale.');
+      return;
+    }
+    const rawDiscount = appliedCoupon ? 0 : Number(manualDiscount || 0);
+    if (!appliedCoupon && (Number.isNaN(rawDiscount) || rawDiscount < 0 || rawDiscount > subtotal)) {
+      setError('Authorized discount must be between ₹0 and the sale subtotal.');
+      return;
+    }
+    if (!Number.isFinite(finalTotal) || finalTotal <= 0) {
+      setError('Payable total must be greater than ₹0.00 to complete a sale.');
+      return;
+    }
+    if (paymentMethod === 'UPI' && paymentStatus === 'paid' && transactionRef.trim().length < 4) {
+      setError('Please enter a valid UPI transaction / reference ID (at least 4 characters).');
       return;
     }
 
@@ -328,7 +378,7 @@ export default function PosSales() {
         paymentStatus,
         transactionRef: transactionRef.trim(),
         couponCode: appliedCoupon?.code || '',
-        manualDiscount: appliedCoupon ? 0 : Number(manualDiscount || 0),
+        manualDiscount: appliedCoupon ? 0 : rawDiscount,
         notes: saleNotes.trim(),
         clientRequestId: requestKey,
       });
@@ -344,9 +394,14 @@ export default function PosSales() {
       setSaleNotes('');
       setRequestKey(`pos_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
 
-      // Refresh inventory & sales history
+      // Refresh inventory & sales history, then navigate to Sales History & open receipt
       loadProducts(productSearch);
-      loadSalesHistory(historySearch);
+      await loadSalesHistory('');
+      setHistorySearch('');
+      setActiveTab('history');
+      if (sale.order?.id) {
+        setThermalOrderId(sale.order.id);
+      }
     } catch (err) {
       setError(err.message || 'Failed to complete POS sale');
     } finally {
@@ -485,7 +540,13 @@ export default function PosSales() {
                   const selectedVariant = (p.variants || []).find((v) => v.id === selectedSizes[p.id]) || p.variants?.[0];
                   const avail = Number(selectedVariant?.stock_quantity || 0);
                   return (
-                    <div key={p.id} className={styles.productCard}>
+                    <div
+                      key={p.id}
+                      className={styles.productCard}
+                      draggable={Boolean(selectedVariant && avail > 0)}
+                      onDragStart={(e) => handleProductDragStart(e, p)}
+                      style={{ cursor: selectedVariant && avail > 0 ? 'grab' : 'default' }}
+                    >
                       <img
                         src={resolveMediaUrl(p.image_url || FALLBACK_IMG)}
                         alt={p.name}
@@ -641,40 +702,62 @@ export default function PosSales() {
               )}
             </div>
 
-            {/* Cart Items */}
+            {/* Cart Items (Drag & Drop Zone) */}
             <div style={{ fontWeight: 700, fontSize: '0.84rem', marginBottom: '6px', color: '#111111' }}>
               Sale Items ({cart.reduce((s, i) => s + i.quantity, 0)})
             </div>
-            {cart.length === 0 ? (
-              <div style={{ padding: '14px', border: '1px dashed #d1d5db', borderRadius: '6px', textAlign: 'center', fontSize: '0.82rem', color: '#777', marginBottom: '1rem' }}>
-                Add blazers from the product catalog on the left.
-              </div>
-            ) : (
-              <div className={styles.cartList}>
-                {cart.map((item) => (
-                  <div key={item.variantId} className={styles.cartRow}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: '#111' }}>{item.name}</div>
-                      <div style={{ fontSize: '0.75rem', color: '#666' }}>
-                        Size {item.size} • {item.sku} • {formatCurrency(item.unitPrice)}
+            <div
+              className={`${styles.dropZone} ${isDragOver ? styles.dropZoneActive : ''}`}
+              onDragOver={handleDropZoneDragOver}
+              onDragLeave={handleDropZoneDragLeave}
+              onDrop={handleDropZoneDrop}
+              data-testid="pos-sale-dropzone"
+            >
+              {cart.length === 0 ? (
+                <div style={{ padding: '14px', textAlign: 'center', fontSize: '0.82rem', color: '#777' }}>
+                  Drag blazers here or click Add to Sale from the product catalog on the left.
+                </div>
+              ) : (
+                <div className={styles.cartList} style={{ marginBottom: 0 }}>
+                  {cart.map((item) => (
+                    <div key={item.variantId} className={styles.cartRow}>
+                      <img
+                        src={resolveMediaUrl(item.imageUrl || FALLBACK_IMG)}
+                        alt={item.name}
+                        className={styles.cartThumb}
+                        onError={(e) => {
+                          if (!e.currentTarget.dataset.fb) {
+                            e.currentTarget.dataset.fb = '1';
+                            e.currentTarget.src = FALLBACK_IMG;
+                          }
+                        }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.84rem', color: '#111' }}>{item.name}</div>
+                        <div style={{ fontSize: '0.75rem', color: '#666' }}>
+                          Size {item.size} • {item.sku} • {formatCurrency(item.unitPrice)}
+                        </div>
+                      </div>
+                      <div className={styles.cartLineTotal}>
+                        {formatCurrency(item.unitPrice * item.quantity)}
+                      </div>
+                      <div className={styles.qtyCtrl}>
+                        <button type="button" className={styles.qtyBtn} onClick={() => updateCartQty(item.variantId, -1)} aria-label="Decrease quantity">
+                          <Minus size={12} />
+                        </button>
+                        <span style={{ minWidth: '20px', textAlign: 'center', fontWeight: 600, fontSize: '0.84rem' }}>{item.quantity}</span>
+                        <button type="button" className={styles.qtyBtn} onClick={() => updateCartQty(item.variantId, 1)} aria-label="Increase quantity">
+                          <Plus size={12} />
+                        </button>
+                        <button type="button" className={styles.qtyBtn} onClick={() => removeCartItem(item.variantId)} aria-label="Remove item">
+                          <Trash2 size={12} color="#b91c1c" />
+                        </button>
                       </div>
                     </div>
-                    <div className={styles.qtyCtrl}>
-                      <button type="button" className={styles.qtyBtn} onClick={() => updateCartQty(item.variantId, -1)} aria-label="Decrease quantity">
-                        <Minus size={12} />
-                      </button>
-                      <span style={{ minWidth: '20px', textAlign: 'center', fontWeight: 600, fontSize: '0.84rem' }}>{item.quantity}</span>
-                      <button type="button" className={styles.qtyBtn} onClick={() => updateCartQty(item.variantId, 1)} aria-label="Increase quantity">
-                        <Plus size={12} />
-                      </button>
-                      <button type="button" className={styles.qtyBtn} onClick={() => removeCartItem(item.variantId)} aria-label="Remove item">
-                        <Trash2 size={12} color="#b91c1c" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* Coupon / Discount */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
@@ -705,6 +788,7 @@ export default function PosSales() {
                   step="1"
                   className={shared.input}
                   placeholder="0"
+                  disabled={cart.length === 0}
                   value={manualDiscount}
                   onChange={(e) => setManualDiscount(e.target.value)}
                 />
@@ -773,6 +857,10 @@ export default function PosSales() {
                 </div>
               )}
               <div className={styles.summaryRow}>
+                <span>Taxable Amount</span>
+                <span>{formatCurrency(taxableAmount)}</span>
+              </div>
+              <div className={styles.summaryRow}>
                 <span>GST ({taxRate}%)</span>
                 <span>{formatCurrency(taxAmount)}</span>
               </div>
@@ -785,7 +873,7 @@ export default function PosSales() {
             <button
               type="submit"
               className={shared.btnPrimary}
-              disabled={submittingSale || !cart.length || !selectedCustomer}
+              disabled={submittingSale || !cart.length || !selectedCustomer || finalTotal <= 0}
               style={{ width: '100%', justifyContent: 'center', marginTop: '1rem', padding: '12px' }}
             >
               {submittingSale ? 'Processing Walk-in Sale...' : `Complete POS Sale (${formatCurrency(finalTotal)})`}
